@@ -5,11 +5,11 @@ import { SQUARES, load, plain } from "../src/storm.ts";
 const file = (path: string) => load(new Uint8Array(readFileSync(path))), engines: Record<string, any> = { Blood: await file("src/storm.wasm"), C: await file("bench/storm.wasm"), TypeScript: plain }, names = Object.keys(engines);
 for (const path of process.argv.slice(2)) engines[path] = await file(path), names.push(path);
 let seed = 7; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, fill = (n: number, g: (i: number) => number) => Float32Array.from({ length: n }, (_, i) => g(i));
-/** Each job is as big as the biggest one in the game. */
+/** Each job is about as big as the biggest one in the game. */
 const jobs: Record<string, [string, () => any[]]> = {
   strike: ["4,000 futures against 100 bullets", () => [fill(8000, () => r() * 800), new Uint8Array(4000).fill(1), fill(300, i => i % 3 === 2 ? 26 : r() * 800)]],
-  swarm: ["8,600 bullets fly into a shape", () => [fill(34400, () => r() * 800), fill(17200, () => r() * 2), 400, 400, 300, 60, 0.9, 1 / 60]],
-  hole: ["8,600 bullets fall into a black hole", () => [fill(34400, i => i % 4 < 2 ? r() * 800 : r() * 200 - 100), 300, 500, 90000, 0.8, 0.99, 20, 1 / 60]],
+  swarm: ["7,200 bullets fly into a ball", () => [fill(28800, () => r() * 800), fill(14400, () => r() * 2), 400, 400, 300, 60, 0.9, 1 / 60]],
+  hole: ["8,600 leaves and bullets fall into a black hole", () => [fill(34400, i => i % 4 < 2 ? r() * 800 : r() * 200 - 100), 300, 500, 90000, 0.8, 0.99, 20, 1 / 60]],
   crowd: ["3,000 saved lives replay", () => [Uint8Array.from({ length: 4000 }, () => r() * 256), fill(15000, i => [Math.floor(r() * 900) * 2, 2 + Math.floor(r() * 190), Math.cos(i), Math.sin(i), r() * 20][i % 5]!), new Float32Array(6000), 12]],
   pile: ["11,000 pieces drop into heaps", () => { const p = fill(66000, i => [r() * 840 - 420, r() * 300, r() * 840 - 420, r() * 600 - 300, r() * 600 - 300, r() * 600 - 300][i % 6]!), heap = new Float32Array(SQUARES * SQUARES), rank = new Float32Array(11000); for (let k = 0; k < 30; k++) plain.pile(p, heap, rank, 30, 40, 60, 1 / 60); return [p, heap, rank, 30, 40, 60, 1 / 60]; }],
 };

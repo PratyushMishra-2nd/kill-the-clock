@@ -4,9 +4,9 @@
 
 **A browser game with its crowd engine written in [Blood](https://github.com/anomalyco/blood).**
 
-8,600 bullets fall into a black hole. 4,000 futures run at once. All in one HTML file.
+A black hole eats 8,600 leaves and bullets. 4,000 futures run at once. All in one HTML file.
 
-<img src="docs/black-hole.webp" width="800" alt="A black hole swallows 8,600 bullets and trees, then a giant clock, and throws them all back out">
+<img src="docs/black-hole.webp" width="800" alt="A black hole swallows 8,600 leaves and bullets, then a giant clock, and throws them all back out">
 
 ### [▶ Play it in your browser](https://pratyushmishra-2nd.github.io/kill-the-clock/)
 
@@ -22,19 +22,19 @@ You died. Good.
 
 Some scenes move thousands of things at once, 60 times a second. That maths is written in Blood and compiled to a 9 KB WebAssembly file.
 
-To see how good it is, I wrote the same five functions three times: in Blood, in C and in TypeScript. All three give the same results, byte for byte.
+To see how good it is, the same five functions exist three times: in Blood, in C and in TypeScript. All three give the same results, byte for byte.
 
 <img src="docs/speed.svg" width="900" alt="Bar chart: how many times faster than TypeScript Blood and C are on five jobs. The numbers are in the table below.">
 
-**Blood is 1.9 to 6.6 times faster than TypeScript, and close to C.** It beats C on one job, loses clearly on one, and is within 6% on the other three.
+**Blood is 1.9 to 6.8 times faster than TypeScript, and close to C.** It beats C on one job, loses clearly on one, and is within 5% on the other three.
 
 | One step of | Blood | C | TypeScript |
 | --- | --- | --- | --- |
-| 8,600 bullets fall into a black hole | 0.026 ms | 0.026 ms | 0.171 ms |
-| 8,600 bullets fly into a shape | 0.026 ms | 0.025 ms | 0.147 ms |
-| 4,000 futures against 100 bullets | 0.299 ms | 0.226 ms | 1.262 ms |
-| 3,000 saved lives replay | 0.030 ms | 0.038 ms | 0.094 ms |
-| 11,000 pieces drop into heaps | 0.152 ms | 0.144 ms | 0.282 ms |
+| 8,600 leaves and bullets fall into a black hole | 0.025 ms | 0.025 ms | 0.170 ms |
+| 7,200 bullets fly into a ball | 0.020 ms | 0.020 ms | 0.134 ms |
+| 4,000 futures against 100 bullets | 0.299 ms | 0.225 ms | 1.261 ms |
+| 3,000 saved lives replay | 0.027 ms | 0.037 ms | 0.092 ms |
+| 11,000 pieces drop into heaps | 0.143 ms | 0.137 ms | 0.275 ms |
 
 <details>
 <summary>How this was measured, and where Blood is behind</summary>
