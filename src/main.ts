@@ -12,10 +12,11 @@ import { aims, keep, keepAims, lives } from "./life.ts";
 import { Mutiny } from "./mutiny.ts";
 import { PIC, portrait } from "./portrait.ts";
 import { Fight, HZ, LEVELS, LOOP, MID, SIZE, YOU, killer, mine, place, type Bullet, type Hand, type OrbKind } from "./sim.ts";
-import { Rubble } from "./rubble.ts";
+import { Rubble, SWEPT } from "./rubble.ts";
 import { Futures, Save } from "./save.ts";
 import { set, settings } from "./settings.ts";
 import { STEP, play, sound, toggleSound, voice, volumes, yalp } from "./sound.ts";
+import { Wreck } from "./wreck.ts";
 import { DASH, IMPACT, STOP, Wall } from "./wall.ts";
 import type { Stage } from "./three/stage.ts";
 
@@ -231,7 +232,7 @@ function end(r: "died" | "time" | "won", x = fight.here[0], y = fight.here[1]) {
 
 function update(dt: number) {
   if (paused) return;
-  if (rubble && mode === "won") { rubble.update(dt, fight.here[0] - MID, fight.here[1] - MID, 30); if (rubble.age > 3.2) rubble = null; }
+  if (rubble && mode === "won") { rubble.update(dt, fight.here[0] - MID, fight.here[1] - MID, 30); if (rubble.age > SWEPT) rubble = null; }
   if (countdown > 0) { countdown -= dt; fx.update(dt); hurt = Math.max(0, hurt - dt * 7); shake = Math.max(0, shake - dt * 2.2); return; }
   clock += dt; hurt = Math.max(0, hurt - dt * 7); shake = Math.max(0, shake - dt * 2.2);
   fx.update(dt, mode === "won" ? 420 : 0);
@@ -273,7 +274,7 @@ function update(dt: number) {
   } else if (mode === "act") {
     const a = act!; a.update(dt, steer);
     if (a.lost) { act = null; fight.fall(); end("died", a.x, a.y); }
-    else if (a.over) { a.end(); act = null; if (fight.won) { mode = "play"; end("won"); return; } if (a.part) { fight.throw(a.part); slam(); } mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
+    else if (a.over) { a.end(); act = null; if (a instanceof Wreck) { rubble = a.rubble; rubble.age = 0; mode = "won"; clock = 0; sound("won"); buttons(); return; } if (fight.won) { mode = "play"; end("won"); return; } if (a.part) { fight.throw(a.part); slam(); } mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
   } else if (mode === "turn") { if (clock > TWIRL) { fight.turn(); mode = "play"; clock = 9; if (touch) target = null; } }
   else if (mode === "bite") { bite!.update(dt); if (bite!.over) start(fight.index); }
   else if (mode === "twist") {
@@ -292,7 +293,7 @@ function update(dt: number) {
     const slow = SLOW * 4;
     view = Math.max(0, fight.t - SLOW + Math.min(SLOW, clock / 4));
     ending?.update(dt);
-    if (ending ? ending.over : clock > slow + 0.3) { ending = null; if (stage) { rubble = new Rubble(1800, fight.level.x - MID, fight.level.y - MID); } mode = "won"; clock = 0; view = fight.t; smash(); buttons(); }
+    if (ending ? ending.over : clock > slow + 0.3) { ending = null; if (stage && fight.index === LAST) { mode = "act"; clock = 0; view = fight.t; act = new Wreck(fight, fx, bump); smash(); return; } if (stage) { rubble = new Rubble(1800, fight.level.x - MID, fight.level.y - MID); } mode = "won"; clock = 0; view = fight.t; smash(); buttons(); }
   } else if (mode === "won") {
     if (fight.index === TWINS - 1 && !beaten(TWINS) && clock > 2.6) { mode = "twist"; clock = 0; buttons(); return; }
     const got = earned(fight.index, fight.lives), due = Math.min(got, Math.floor((clock - 0.5) / 0.35) + 1);

@@ -5,6 +5,7 @@ import { Fx } from "../src/fx.ts";
 import { Hole } from "../src/hole.ts";
 import { Mutiny } from "../src/mutiny.ts";
 import { Fight, MID } from "../src/sim.ts";
+import { Wreck } from "../src/wreck.ts";
 import { bot } from "./bot.ts";
 /** Plays until the clock is nearly beaten, and stops there. */
 export function brink(level: number, lives = 3) { const f = new Fight(level); f.level.hp = 90; for (;;) { if (f.brink && f.past.length >= lives) return f; bot(f, 0.6, () => f.brink && f.past.length >= lives); if (f.brink && f.past.length >= lives) return f; f.won = false; f.stormed = false; f.me.died = true; f.again(); if (f.past.length >= lives) f.level.hp = 400; } }
@@ -27,4 +28,10 @@ test("the film shows three, two, one and your death, and can be lived through", 
 });
 test("the mutiny is won by standing where he is about to hit", () => {
   const f = brink(4, 5), a = new Mutiny(f, new Fx(), () => {}, true); f.me.shields = []; run(a, () => [Math.sin(a.clock * 3), Math.cos(a.clock * 2.2)], 60); expect(a.over || a.lost).toBe(true);
+});
+test("the wreckage gets up, is taken apart, and what is left can be switched off", () => {
+  const f = brink(6, 4), a = new Wreck(f, new Fx(), () => {}), seen = new Set<string>(), top = () => { let n = 0; for (let i = 1; i < a.rubble.p.length; i += 6) if (a.rubble.p[i]! > 90) n++; return n; }; let tall = 0, low = 1e9, t0 = performance.now(), frames = 0;
+  const took = run(a, a => { seen.add(a.phase); frames++; if (a.phase === "fight" && a.clock > 0.5 && a.hp > 0.9) tall = Math.max(tall, top()); if (a.phase === "tiny") { low = Math.min(low, top()); return [a.him.x - a.x, a.him.y - a.y]; } return [Math.cos(a.clock * 1.3), Math.sin(a.clock * 1.3)]; }, 70);
+  console.log(`giant: ${took.toFixed(1)} s, ${((performance.now() - t0) / frames).toFixed(2)} ms a frame, ${tall} pieces up high, ${low} at the end`);
+  expect([...seen]).toEqual(["pile", "rise", "fight", "crumble", "tiny", "off"]); expect(a.over).toBe(true); expect(a.lost).toBe(false); expect(tall).toBeGreaterThan(5000); expect(low).toBeLessThan(400); expect(took).toBeLessThan(45);
 });

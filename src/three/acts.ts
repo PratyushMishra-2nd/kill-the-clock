@@ -7,6 +7,7 @@ import { MID } from "../sim.ts";
 import { BODIES, FEED, Hole, OUT } from "../hole.ts";
 import { GILD, Save } from "../save.ts";
 import { BURN, Cinema, DOTS, HOT, PITCH, SIDE, SWALLOW } from "../cinema.ts";
+import { CRUMBLE, OFF, PIECES, Wreck, dots } from "../wreck.ts";
 import { Escape } from "../escape.ts";
 import { ALL, BODY, FIST, GIANT, HAND, Mutiny } from "../mutiny.ts";
 import { dice } from "../wall.ts";
@@ -36,6 +37,14 @@ export function direct(s: Stage, a: Act, look: Look): Direction {
     const c = a.clock, away = a.phase === "gather" ? ease((c - 0.2) / 0.9) : a.phase === "swallow" ? 1 - ease((c - SWALLOW + 0.35) / 0.35) : 1, eat = a.phase === "swallow" ? ease(c * 4) * (1 - ease((c - SWALLOW + 0.3) / 0.15)) : 0;
     return { from: V(0, 1560 * w, 520 * w), to: V(0, 0, -50), speed: 3.5, bare: true, pose: { x: 0, z: -505 * away, up: Math.sin(away * Math.PI) * 130, maw: eat, squash: eat * Math.sin(c * 30) * 0.09, scream: eat * 0.3, hp: 0.4 } };
   }
+  if (a instanceof Wreck) {
+    const X = a.him.x - MID, Z = a.him.y - MID, c = a.clock, far = { hideClock: true, bare: true };
+    if (a.phase === "rise") return { from: V(X * 0.4 + 260, 330 * w, Z + 760 * w), to: V(X, 110, Z), speed: 2.6, ...far };
+    if (a.phase === "fight") return { from: V(0, 1320 * w, 920 * w), to: V(0, 20, 5), speed: 3, ...far };
+    if (a.phase === "crumble") return { from: V(X, 430 * w, Z + 620 * w), to: V(X, 30, Z), speed: 3, ...far };
+    if (a.phase === "off") return { from: V(X, 150 + c * 40, Z + 190 + c * 30), to: V(X, 10, Z), speed: 5, ...far };
+    return far;
+  }
   if (a instanceof Save) {
     if (a.phase === "catch") return { from: V((a.x - MID) * 0.8, 420 * w, (a.y - MID) * 0.8 + 380 * w), to: V((a.x - MID) * 0.9, 10, (a.y - MID) * 0.9), speed: 6 };
     return { from: V(0, 1050 * w, 1000 * w), to: V(0, 0, 20), speed: 3.5 };
@@ -54,8 +63,27 @@ export function perform(s: Stage, a: Act, look: Look) {
   if (a instanceof Hole) hole(s, a);
   if (a instanceof Save) save(s, a);
   if (a instanceof Cinema) cinema(s, a);
+  if (a instanceof Wreck) wreck(s, a);
 }
 
+const SCRAP = ["#ffffff", "#f1e9ff", "#c9c2d8", "#ffffff", "#ffcf4a", "#b98cff"];
+function wreck(s: Stage, a: Wreck) {
+  const p = a.rubble.p, X = a.him.x - MID, Z = a.him.y - MID, c = a.clock;
+  for (let i = 0; i < PIECES; i++) {
+    const j = i * 6, x = p[j]!, y = p[j + 1]!, z = p[j + 2]!, kind = a.parts[i]!; if (y < -700) continue; const color = kind === "eye" ? INK : kind === "rim" ? "#ffcf4a" : kind === "hand" ? "#ffffff" : kind === "gun" ? i % 3 ? "#6d4fc0" : "#b98cff" : SCRAP[(i >> 2) % 6]!;
+    const dim = a.phase === "pile" || a.held[i] === 1 ? 1 : a.phase === "rise" ? 1 : 0.27, flash = a.shiver > 0.75 && a.held[i] === 1 && kind === "body" && i % 6 === 0; // what lies about is only floor
+    s.scraps[i % 4]!.tumble(x, y, z, (dim < 1 ? 0.75 : 1) * (kind === "body" ? 0.8 + dice(i, 7) * 0.8 : 0.7), i * 1.7 + (a.phase === "pile" ? (x + z) * 0.03 : 0), dice(i, 8) * 0.9 + (a.shiver > 0.5 && y > 30 ? a.shiver * 0.3 : 0), s.tint.copy(paint(flash ? "#ffcf4a" : color)).multiplyScalar(dim));
+  }
+  if (a.phase === "fight" || a.phase === "rise") s.halos.add(X, 3, Z, 420 * a.size, 0, "#b98cff");
+  if (a.phase !== "tiny" && a.phase !== "off" && a.phase !== "pile") a.crew.forEach((_, i) => { const q = a.stand(i), k = a.phase === "rise" ? ease(c / 0.6) : a.phase === "crumble" ? 1 - ease(c / CRUMBLE) : 1; if (k > 0.02) s.crowdies.add(q.x - MID, HIGH + Math.abs(Math.sin(a.time * 10 + i)) * 5 + (1 - k) * 300, q.y - MID, 0.86 * k, 0, hue(i)); });
+  for (const b of a.shots) s.shots.add(b.x - MID, HIGH + 26, b.y - MID, 1, -Math.atan2(b.vy, b.vx), b.color), s.tails.add(b.x - MID, HIGH + 22, b.y - MID, 1, -Math.atan2(b.vy, b.vx), b.color);
+  for (const b of a.hot) { for (const [x, y] of dots(b.n)) s.red.add(b.x + x - MID, HIGH + 14, b.y + y - MID); s.halos.add(b.x - MID, HIGH, b.y - MID, 90, 0, "#ff3d57"); }
+  if (a.phase === "tiny" || a.phase === "off" || (a.phase === "crumble" && c > 0.4)) { // what was inside it all along
+    const off = a.phase === "off", ring = off ? 0 : Math.sin(a.time * 70) * 2.5, hop = off ? 0 : Math.abs(Math.sin(a.time * 13)) * 9, k = 0.15 * (off ? 1 - 0.75 * ease((c - OFF + 0.4) / 0.4) : 1);
+    s.theirs.add(X + ring, 6 + hop, Z, k, ring * 0.05, "#ffb62e"); for (const e of [-1, 1]) { s.lumps.add(X + ring + e * 230 * k, 20 + hop, Z - 260 * k, 95 * k, 0, "#ffb62e"); if (!off) s.halos.add(X + ring + e * 150 * k, 34 + hop, Z + 90 * k, 34, 0, "#ff5d73"); }
+    if (!off) { s.halos.add(X, 3, Z, 150, 0, "#ffd45e"); for (let i = 0; i < 2; i++) { const q = (a.time * 1.6 + i / 2) % 1; s.rings.add(X, 8, Z, 30 + q * 60, 0, s.tint.set("#ffd45e").multiplyScalar(0.8 * (1 - q))); } }
+  }
+}
 const LIGHTS = { mint: new THREE.Color("#4ff0c0"), white: new THREE.Color("#ffffff"), red: new THREE.Color("#ff5d73"), dark: new THREE.Color("#2d5fa6") }, EMBER = new THREE.Color("#ff9d2e"), ASH = new THREE.Color("#3a4a66");
 function cinema(s: Stage, a: Cinema) {
   const c = a.clock, { phase } = a;

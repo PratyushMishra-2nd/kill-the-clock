@@ -1,6 +1,8 @@
 // Thousands of loose pieces that bounce, pile up and get out of your way.
 import { SQUARES, storm } from "./storm.ts";
 import { dice } from "./wall.ts";
+/** When the floor is clean again. */
+export const SWEPT = 3.4;
 export class Rubble {
   /** x, height, z and their speeds, measured from the middle of the arena */
   readonly p: Float32Array; private heap = new Float32Array(SQUARES * SQUARES); private rank: Float32Array; private owed = 0;

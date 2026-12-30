@@ -12,7 +12,7 @@ import { Army, extra } from "./army.ts";
 import { around } from "./props.ts";
 import { Clock } from "./clock.ts";
 import { BACK, LANDED, type Home } from "../home.ts";
-import type { Rubble } from "../rubble.ts";
+import { SWEPT, type Rubble } from "../rubble.ts";
 import { LEAP, type Bite } from "../bite.ts";
 import { Logo } from "./logo.ts";
 import { HIGH, Many, TAU, V, ease, flat, join, lying, matcap, shine, solid } from "./kit.ts";
@@ -126,7 +126,7 @@ export class Stage {
       if (title) { if (this.demo?.index !== f.index || this.demo.level.name === "You" && this.demo.level.bullets.length !== f.level.bullets.length) this.demo = demo(f.index); f = this.demo; }
       this.fight(f, v, title);
     }
-    if (v.rubble) this.litter(v.rubble, f.index); this.burst(look); for (const m of this.all) m.done(); this.army.done();
+    if (v.rubble) this.litter(v.rubble, f.index, ease((SWEPT - v.rubble.age) / 0.7)); this.burst(look); for (const m of this.all) m.done(); this.army.done();
     if (!crown) this.shoot(f, look, dt, mode, clock, wall, v.act);
     this.renderer.render(this.scene, this.camera);
   }
@@ -145,7 +145,7 @@ export class Stage {
     const apart = twist ? ease((clock - 3.2) / 0.9) * 170 : 0, m = f.me, mouse = title && hover ? this.pick(hover.x, hover.y) : null, eyes = mouse ? { x: mouse.x - MID, z: mouse.y - MID } : title ? undefined : { x: m.x[Math.min(m.x.length - 1, Math.round(t * HZ))]! - MID, z: m.y[Math.min(m.y.length - 1, Math.round(t * HZ))]! - MID };
     this.clock.update(dt, { x: l.x - MID + apart, z: l.y - MID, t: wall ? t + wall.clock * scream : t, hp: title || twist ? 1 : f.hp(t) / l.hp, army: title || twist ? 0 : Math.max(0, f.promise - f.pastDamage(t)) / l.hp, hurt: calm ? 0 : look.hurt, beat, crack: look.crack ?? 0, gone: gone || twist, mend: twist && clock > 1.5 ? (clock - 1.5) / 1.5 : undefined, scream, ...(act && this.plan.pose), ...(mode === "turn" && { aim: -t / LOOP * TAU + ease(clock / 1.5) ** 2 * TAU * 4, maw: Math.sin(Math.min(1, clock / 1.4) * Math.PI) * 0.8, squash: calm ? 0 : Math.sin(clock * 26) * 0.07, scream: clock * 0.2 }), stand: p ? this.stand = p.stand : this.stand, size: title ? 1.15 : 1, eyes, ...(p && { z: p.z, up: p.up, size: p.size, maw: p.maw, squash: p.squash, scream: p.shiver * 0.3 }), ...(wall?.phase === "impact" && !calm && wall.clock > STOP && { up: Math.abs(Math.sin((wall.clock - STOP) * 6.5)) * 190 * Math.exp((STOP - wall.clock) * 2.4), squash: 0.45 * Math.exp((STOP - wall.clock) * 3.2) * Math.cos((wall.clock - STOP) * 16) }), ...(home && { hp: 0.02, hurt: home.full * (0.5 + Math.sin(clock * 40) * 0.5), size: 1 + home.full * 0.55 + (clock > LANDED && !calm ? Math.sin(clock * 90) * 0.05 : 0), maw: clock > 3 ? home.full * 1.1 : 0, squash: home.full * 0.14 * Math.sin(clock * 23), crack: home.full * 1.3 }), ...(wall?.phase === "scream" && { maw: Math.min(1.15, scream * 1.5) }) });
     this.clock.group.visible = !(act && this.plan.hideClock);
-    if (this.ghost) { const g = l.ghost, on = twist ? clock > 3.2 : !title && !!g && t < g.gone && !gone; this.ghost.group.visible = on; if (on) this.ghost.update(dt, { x: twist ? -apart : g!.x - MID, z: 0, t, hp: 0, beat, scream, eyes }); }
+    if (this.ghost) { const g = l.ghost, on = act && this.plan.hideClock ? false : twist ? clock > 3.2 : !title && !!g && t < g.gone && !gone; this.ghost.group.visible = on; if (on) this.ghost.update(dt, { x: twist ? -apart : g!.x - MID, z: 0, t, hp: 0, beat, scream, eyes }); }
     l.orbs.forEach((o, i) => { const c = this.coins[i]!; c.visible = !title && !twist && !(act && !act.selves) && f.orbThere(i, t); c.position.set(o.x - MID, 20 + Math.sin(t * 4 + i) * 5, o.y - MID); c.rotation.x = 0.35 + Math.sin(t * 3) * 0.15; });
 
     if (act) perform(this, act, look);
