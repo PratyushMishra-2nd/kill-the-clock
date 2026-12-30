@@ -1,0 +1,16 @@
+{
+  "name": "kill-the-clock",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "check": "tsc --noEmit",
+    "build": "bun tools/build.ts"
+  },
+  "devDependencies": {
+    "@fontsource/lilita-one": "^6.0.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

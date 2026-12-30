@@ -1,0 +1,54 @@
+// All sound is synthesised. The army is the band: each new self adds a part.
+let ctx: AudioContext | null = null, out: GainNode, band: GainNode, hiss: AudioBuffer, on = true, lastHit = 0;
+export const STEP = 0.125; // sixteenth notes at 120 beats a minute, so one loop is ten bars
+function ready(): boolean {
+  if (typeof AudioContext === "undefined") return false;
+  if (!ctx) { // browsers allow this only after a press
+    ctx = new AudioContext(); const squash = ctx.createDynamicsCompressor(); out = ctx.createGain(); band = ctx.createGain();
+    band.connect(out); out.connect(squash).connect(ctx.destination);
+    hiss = ctx.createBuffer(1, ctx.sampleRate / 2, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ctx.state === "suspended") void ctx.resume();
+  return true;
+}
+export function toggleSound() { on = !on; if (ready()) out.gain.value = on ? 1 : 0; return on; }
+function tone(type: OscillatorType, from: number, to: number, at: number, length: number, volume: number, to2: GainNode = out) {
+  const o = ctx!.createOscillator(), g = ctx!.createGain(), t = ctx!.currentTime + Math.max(0, at);
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
+  g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  o.connect(g).connect(to2); o.start(t); o.stop(t + length + 0.02);
+}
+function noise(at: number, length: number, volume: number, pitch: number, to2: GainNode = out) {
+  const n = ctx!.createBufferSource(), f = ctx!.createBiquadFilter(), g = ctx!.createGain(), t = ctx!.currentTime + Math.max(0, at);
+  n.buffer = hiss; f.type = "bandpass"; f.frequency.value = pitch; g.gain.setValueAtTime(volume, t); g.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  n.connect(f).connect(g).connect(to2); n.start(t); n.stop(t + length);
+}
+const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+/** Plays one sixteenth, `at` seconds from now, for an army of `size`, in the key of clock `key`. */
+export function play(step: number, at: number, size: number, key: number) {
+  if (!on || !ready() || ctx!.state !== "running") return; // or notes pile up and all play at once
+  const s = step % 16, chord = CHORDS[Math.floor(step / 16) % 4]!.map(n => n + [0, 2, -2, 3, -4, 1][key]!), root = chord[0]! - 24;
+  if (s % 4 === 0) tone("sine", 150, 42, at, 0.2, 0.4, band);
+  if (s % 4 === 2) noise(at, 0.05, 0.13, 9000, band);
+  if (size > 1 && [0, 3, 6, 8, 11, 14].includes(s)) tone("sawtooth", hz(root), hz(root), at, 0.17, 0.11, band);
+  if (size > 2 && s % 8 === 4) noise(at, 0.16, 0.4, 1800, band);
+  if (size > 3) tone("square", hz(chord[step % 3]! + 12), hz(chord[step % 3]! + 12), at, 0.1, 0.035, band);
+  if (size > 4 && s % 8 === 0) for (const n of chord) tone("triangle", hz(n), hz(n), at, 0.85, 0.055, band);
+  if (size > 5 && [0, 3, 6, 10, 12].includes(s)) { const n = chord[(s + Math.floor(step / 16)) % 3]! + 24; tone("triangle", hz(n), hz(n), at, 0.3, 0.09, band); }
+  if (size > 7) noise(at, 0.03, 0.07, 11000, band);
+  if (step >= 128 && s % 2) noise(at, 0.04, 0.12, 6000, band); // the last bars get nervous
+}
+export function sound(kind: "wake" | "hit" | "tick" | "bell" | "star" | "boom" | "died" | "rewind" | "won" | "pick" | "crack" | "guard", power = 0) {
+  if (!ready() || !on) return;
+  if (kind === "hit") { if (ctx!.currentTime - lastHit < 0.07) return; lastHit = ctx!.currentTime; tone("square", 420 + power * 380, 240, 0, 0.045, 0.028); }
+  if (kind === "tick") tone("square", 1300, 1200, 0, 0.04, 0.05);
+  if (kind === "bell") for (const n of [76, 83, 88]) tone("sine", hz(n), hz(n), 0, 1.3, 0.15);
+  if (kind === "star") tone("triangle", hz(79 + power * 5), hz(79 + power * 5), 0, 0.4, 0.2);
+  if (kind === "pick") [0, 4, 7, 12].forEach((n, i) => tone("triangle", hz(76 + n), hz(76 + n), i * 0.05, 0.2, 0.13));
+  if (kind === "guard") { noise(0, 0.25, 0.35, 3000); tone("triangle", 900, 200, 0, 0.3, 0.12); }
+  if (kind === "boom") { noise(0, 0.4, 0.6, 400); tone("sine", 160, 35, 0, 0.45, 0.4); }
+  if (kind === "died") { tone("sawtooth", 300, 50, 0, 0.45, 0.14); noise(0, 0.3, 0.4, 700); }
+  if (kind === "rewind") { tone("sawtooth", 90, 1400, 0, power, 0.05); tone("triangle", 60, 900, 0, power, 0.08); }
+  if (kind === "crack") { tone("sine", 60, 420, 0, 1.4, 0.2); noise(0, 0.5, 0.3, 2500); }
+  if (kind === "won") { noise(0, 0.5, 0.9, 300); tone("sine", 140, 28, 0, 0.9, 0.5); [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => tone("triangle", hz(n), hz(n), 0.15 + i * 0.09, 0.6, 0.14)); }
+}
