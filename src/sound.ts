@@ -94,7 +94,8 @@ export function sound(kind: Kind, power = 0) {
 }
 /** What a clock says: each of the seven has a voice of its own. It never talks over itself, but a scream comes first. */
 export function voice(clock: number, what: "scream" | "hurt" | "taunt" | "die", rate = 1) {
-  if (!ready() || !settings.sound || clock > 6) return; const big = what === "scream" || what === "die";
+  if (!ready() || !settings.sound) return; if (clock > 6) { clock = 0; rate *= 0.8; } // yours is a low alarm
+  const big = what === "scream" || what === "die";
   if (!big && !rested("voice", what === "hurt" ? 0.9 : 1.6)) return; if (big) last.voice = ctx!.currentTime + 0.6;
   sample(ctx!, effects, `${clock}-${what === "hurt" ? `hurt${1 + Math.floor(Math.random() * 2)}` : what}`, { gain: big ? 1.5 : 0.85, rate: rate * vary(0.04) });
   if (!big) return; const t = ctx!.currentTime, full = loud(settings.music, 0.7); band.gain.cancelScheduledValues(t); band.gain.setValueAtTime(full * 0.3, t); band.gain.linearRampToValueAtTime(full, t + 1.8); // the music makes room

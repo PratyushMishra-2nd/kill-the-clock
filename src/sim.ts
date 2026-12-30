@@ -103,6 +103,23 @@ export const LEVELS: Level[] = [
     s => { s.ring(1.4, 20, 2, 14, 125, 0, 0.2); s.spiral(9, 20, 0.3, 3, 0.27, 150); s.x = 230; s.spiral(1, 14, 0.3, 3, -0.16, 140); s.ring(4, 14, 2.6, 14, 115); },
     { x: 570, ghost: { x: 230, y: MID, gone: 16 } }),
 ];
+/** The clock that is you, open once you have worn the crown. */
+export const YOU = 7, AIMED = 0.13, LAYERS = 3;
+/** Every aim you took as the clock comes back at you: `layers` holds one list of angles for each time you wore the crown, eight a second. */
+export function mine(layers: number[][]): Level {
+  return level("You", 1180 + layers.length * 90, [6, 12], [[2, 0.3, 260, "triple"], [5, 0.8, 260, "shield"], [9, 0.05, 270, "rocket"], [13, 0.55, 260, "shield"], [16, 0.3, 260, "rocket"]], [], s => {
+    s.ring(2.2, 20, 2.6, 13, 118);
+    layers.slice(-LAYERS).forEach((aims, j) => {
+      for (let i = j; i < aims.length; i += j ? 4 : 3) {
+        const t = 1 + i * AIMED, n = j ? 3 : 4; if (t > 19.5) break; // slower than you fired it, or nobody could live through it
+        for (let k = 0; k < n; k++) s.add(t, aims[i]! + (k - (n - 1) / 2) * 0.2, 165 - j * 18, { r: 10 });
+        if (!j) for (const k of [-0.5, 0.5]) s.add(t, aims[i]! + Math.PI + k * 0.24, 140, { r: 10 });
+      }
+    });
+  });
+}
+/** For anyone who wore the crown before their aim was kept. */
+LEVELS[YOU] = mine([Array.from({ length: 146 }, (_, i) => i * 0.09 + Math.sin(i * 0.11) * 1.3)]);
 
 export function place(b: Bullet, t: number): [number, number] {
   const age = t - b.t0, far = b.back ? BOSS_R + b.back * Math.sin(Math.PI * age / (b.t1 - b.t0)) : b.r0 + b.speed * age;

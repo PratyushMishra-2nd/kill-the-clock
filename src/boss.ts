@@ -1,6 +1,6 @@
 // The six clocks. Each keeps the same rim (its health) and the same worried face when it is nearly dead.
-import { BOSS_R, LOOP } from "./sim.ts";
-import type { Ctx } from "./draw.ts";
+import { BOSS_R, LOOP, YOU } from "./sim.ts";
+import { youClock, type Ctx } from "./draw.ts";
 export interface Look { arena: string; line: string; back: string; body: string; face: string; ink: string }
 export const LOOKS: Look[] = [
   { arena: "#3a1550", line: "#54246f", back: "#2a0d3c", body: "#ffb62e", face: "#ffe9c9", ink: "#2a0c3b" },
@@ -10,6 +10,7 @@ export const LOOKS: Look[] = [
   { arena: "#3b2512", line: "#583a1f", back: "#291809", body: "#e8a562", face: "#f5e3c3", ink: "#2c1a0c" },
   { arena: "#130f26", line: "#2c2454", back: "#0a0716", body: "#b98cff", face: "#251c47", ink: "#f1e9ff" },
   { arena: "#0f1030", line: "#2a2c66", back: "#070818", body: "#b98cff", face: "#251c47", ink: "#f1e9ff" },
+  { arena: "#0f1030", line: "#2a2c66", back: "#070818", body: "#ffc93d", face: "#ffffff", ink: "#160a24" },
 ];
 const TAU = Math.PI * 2;
 export const INK = "#160a24";
@@ -20,6 +21,7 @@ const CRACKS = [[8, -50, -2, -32, 9, -20, 2, -4], [-46, 18, -30, 14, -24, 26, -8
 const poly = (c: Ctx, f: string, ...p: number[]) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i]!, p[i + 1]!); c.closePath(); c.fill(); c.strokeStyle = INK; c.lineWidth = 7; c.stroke(); };
 
 export function boss(c: Ctx, index: number, x: number, y: number, size: number, hp: number, t: number, hurt: number, o: { locked?: boolean; army?: number; crack?: number } = {}) {
+  if (index === YOU) return youClock(c, x, y, size, hp, t);
   const i = Math.min(index, 5), k = LOOKS[index]!, worried = hp < 0.35;
   c.save(); c.translate(x, y); c.scale(size, size); c.lineCap = "round"; c.lineJoin = "round";
   c.fillStyle = "rgba(0,0,0,.28)"; c.beginPath(); c.ellipse(0, 92, 84, 17, 0, 0, 7); c.fill();

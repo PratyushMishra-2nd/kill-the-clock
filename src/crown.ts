@@ -3,12 +3,12 @@ import { INK, LOOKS, boss } from "./boss.ts";
 import { BULLET, circle, hue, stamp, words, youClock, type Ctx } from "./draw.ts";
 import type { Fx } from "./fx.ts";
 import { paths } from "./life.ts";
-import { BOSS_R, MID, SIZE } from "./sim.ts";
+import { AIMED, BOSS_R, MID, SIZE, YOU } from "./sim.ts";
 import { storm } from "./storm.ts";
 
 /** BACK is how long a fallen self stays away. Near the end they return three times as fast. */
 export const CROWD = 3000, BACK = 2.2, GRID = 60, ZOOM = 9;
-const FIRE = 0.13, FAN = 5, FAST = 420, FAT = 21;
+const FIRE = AIMED, FAN = 5, FAST = 420, FAT = 21;
 /** One, then ten, then two hundred, then everyone. */
 const arrival = (i: number) => i === 0 ? 2.5 : i < 11 ? 7 + i * 0.2 : i < 211 ? 14 + (i - 11) * 0.02 : 22 + (i - 211) * 0.0035;
 /** Which part of the giant face the clock at (x, y) of the grid belongs to. */
@@ -18,6 +18,8 @@ export function part(x: number, y: number) {
 }
 interface Hot { x: number; y: number; vx: number; vy: number }
 export class Crown {
+  /** where you pointed at each shot */
+  readonly aims: number[] = [];
   t = 0; hp = 1; aim = -Math.PI / 2; here = 0; dead = false;
   /** seconds since you died */
   after = 0;
@@ -40,7 +42,7 @@ export class Crown {
     this.t += dt; let did: "fire" | "died" | null = null;
     if (turn) this.aim += turn * 3.4 * dt; else if (target) this.aim = Math.atan2(target.y - MID, target.x - MID);
     if (this.t > this.next) {
-      this.next += FIRE; did = "fire";
+      this.next += FIRE; did = "fire"; this.aims.push(this.aim);
       for (let i = 0; i < FAN; i++) { const a = this.aim + (i - (FAN - 1) / 2) * 0.13; this.hot.push({ x: MID + Math.cos(a) * BOSS_R, y: MID + Math.sin(a) * BOSS_R, vx: Math.cos(a) * FAST, vy: Math.sin(a) * FAST }); }
     }
     for (const b of this.hot) { b.x += b.vx * dt; b.y += b.vy * dt; }
@@ -96,11 +98,11 @@ export class Crown {
   /** The camera pulls back. Your arena was one clock of 3,600, and together they are you. */
   private zoom(c: Ctx, calm: boolean) {
     const t = this.after - 1.6, k = calm ? 1 : Math.min(1, t / 6), size = SIZE / GRID ** (k * k * (3 - 2 * k)), mid = GRID / 2;
-    this.clocks ??= [...LOOKS.map((_, i) => stamp(96, c => boss(c, i, 0, 4, 0.36, 1, i * 3, 0))), stamp(96, c => youClock(c, 0, 8, 0.4, 1, 0))];
+    this.clocks ??= LOOKS.map((_, i) => stamp(96, c => boss(c, i, 0, i === YOU ? 8 : 4, i === YOU ? 0.4 : 0.36, 1, i * 3, 0)));
     c.save(); c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.clip(); c.fillStyle = "#070818"; c.fillRect(0, 0, SIZE, SIZE);
     const open = t > 6.6 && !(t > 8 && t < 8.18), half = SIZE / 2 / size + 1, a = Math.max(0, Math.floor(mid - half)), b = Math.min(GRID, Math.ceil(mid + half) + 1);
     for (let y = a; y < b; y++) for (let x = a; x < b; x++) {
-      const { me, dark: hole } = part(x, y), px = MID + (x - mid) * size, py = MID + (y - mid) * size, dark = open && hole, kind = me ? 7 : (x * 3 + y * 5) % 7;
+      const { me, dark: hole } = part(x, y), px = MID + (x - mid) * size, py = MID + (y - mid) * size, dark = open && hole, kind = me ? YOU : (x * 3 + y * 5) % 7;
       if (size > 110) { c.fillStyle = LOOKS[kind % 7]!.arena; c.beginPath(); c.roundRect(px - size * 0.48, py - size * 0.48, size * 0.96, size * 0.96, size * 0.035); c.fill(); if (me) youClock(c, px, py, size / 800, 1, t); else boss(c, kind, px, py, size / 800, 1, t, 0); continue; }
       c.globalAlpha = dark ? 0.12 : me ? 1 : 0.32; const s = size * (1 + 0.4 * k); c.drawImage(this.clocks[kind]!, px - s / 2, py - s / 2, s, s);
     }

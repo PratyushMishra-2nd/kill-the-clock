@@ -1,13 +1,11 @@
 // The clocks as solid toys, made of pieces so that they can really break, and come back together.
 import * as THREE from "three";
 import { INK, LOOKS, type Look } from "../boss.ts";
-import { BOSS_R, LOOP } from "../sim.ts";
+import { BOSS_R, LOOP, YOU } from "../sim.ts";
 import { TAU, ease, plate, solid } from "./kit.ts";
 
 const PIECES = 10, SEGMENTS = 48, HOP = 130;
 /** The clock you become. */
-export const YOU = 7;
-const MINE: Look = { arena: "#0f1030", line: "#2a2c66", back: "#070818", body: "#ffc93d", face: "#ffffff", ink: INK };
 interface Piece { o: THREE.Object3D; home: THREE.Vector3; turn: THREE.Quaternion; v: THREE.Vector3; spin: THREE.Vector3; out: THREE.Vector3; from: THREE.Vector3; was: THREE.Quaternion }
 export interface Pose { x: number; z: number; t: number; hp: number; army?: number; hurt?: number; beat?: number; crack?: number; gone?: boolean; scream?: number; stand?: number; size?: number; aim?: number; mend?: number; eyes?: { x: number; z: number }; /** extra height */ up?: number; /** how wide the big mouth is open, 0 to 1 */ maw?: number; /** wide and flat above 0, tall and thin below */ squash?: number; /** loose parts fly off towards (x, height, z), as measured from the clock, `k` of the way */ torn?: { x: number; y: number; z: number; k: number } }
 export class Clock {
@@ -15,7 +13,7 @@ export class Clock {
   private pieces: Piece[] = []; private ring: THREE.InstancedMesh; private hand = new THREE.Group(); private brows: THREE.Object3D[] = []; private eyes: THREE.Object3D[] = []; private calmMouth: THREE.Object3D[] = []; private gasps: THREE.Object3D[] = []; private moving: ((t: number, beat: number, scream: number) => void)[] = [];
   private was = false; private face: THREE.MeshStandardMaterial; private blown = -1; private readonly look: Look; private readout?: (left: number) => void; private maw = new THREE.Group();
   constructor(private readonly index: number, ghost = false) {
-    const i = index === 6 ? 5 : index, look = this.look = index === YOU ? MINE : LOOKS[index]!, body = solid(look.body, 0.28, 0.2), ink = solid(INK, 0.5), dark = solid(look.ink, 0.4), wood = (c: string) => solid(c, 0.7), gold = solid("#ffcf4a", 0.22, 0.5);
+    const i = index === 6 ? 5 : index, look = this.look = LOOKS[index]!, body = solid(look.body, 0.28, 0.2), ink = solid(INK, 0.5), dark = solid(look.ink, 0.4), wood = (c: string) => solid(c, 0.7), gold = solid("#ffcf4a", 0.22, 0.5);
     this.face = solid(look.face, i === 2 || i === 5 ? 1 : 0.6); if (i === 2 || i === 5) this.face.envMapIntensity = 0.2; body.side = this.face.side = THREE.DoubleSide;
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => new THREE.Mesh(g, m), ball = (r: number, m: THREE.Material) => mesh(new THREE.SphereGeometry(r, 20, 14), m), bar = (w: number, h: number, d: number, m: THREE.Material) => mesh(new THREE.BoxGeometry(w, h, d), m), pill = (r: number, l: number, m: THREE.Material) => mesh(new THREE.CapsuleGeometry(r, l, 4, 10).rotateZ(Math.PI / 2), m);
     const put = <T extends THREE.Object3D>(o: T, x = 0, y = 0, z = 0): T => { o.position.set(x, y, z); this.group.add(o); this.pieces.push({ o, home: o.position.clone(), turn: o.quaternion.clone(), v: new THREE.Vector3(), spin: new THREE.Vector3(), out: new THREE.Vector3(x, 0, z).normalize(), from: new THREE.Vector3(), was: new THREE.Quaternion() }); return o; };
