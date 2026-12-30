@@ -16,12 +16,12 @@ export function bot(f: Fight, skill: number) {
         if (score > best) { best = score; dir = d; }
       }
     }
-    if (f.brink) f.touch();
+    if (f.brink) f.throw();
     const r = f.step(...dir); if (r !== "on") return r;
   }
 }
-export function selves(level: number, skill: number, limit = 60) {
-  const f = new Fight(level), lives: number[] = [];
+export function selves(level: number, skill: number, limit = 60, hard = 1) {
+  const f = new Fight(level, hard), lives: number[] = [];
   while (f.everyone.length <= limit) { const r = bot(f, skill); lives.push(f.tick / HZ); if (r === "won") return { n: f.everyone.length, lives, f }; f.again(); }
   return { n: Infinity, lives, f };
 }

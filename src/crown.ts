@@ -13,8 +13,8 @@ const FIRE = 0.13, FAN = 5, FAST = 420, FAT = 21;
 const arrival = (i: number) => i === 0 ? 2.5 : i < 11 ? 7 + i * 0.2 : i < 211 ? 14 + (i - 11) * 0.02 : 22 + (i - 211) * 0.0035;
 /** Which part of the giant face the clock at (x, y) of the grid belongs to. */
 export function part(x: number, y: number) {
-  const u = (x - GRID / 2) / 25, v = (y - GRID / 2) / 25, r = Math.hypot(u, v), eye = Math.min(Math.hypot(u + 0.36, v + 0.14), Math.hypot(u - 0.36, v + 0.14)) < 0.16, smile = v > 0.12 && Math.abs(Math.hypot(u, v - 0.1) - 0.45) < 0.06;
-  return { me: r < 1, dark: eye || smile, r };
+  const u = (x - GRID / 2) / 25, v = (y - GRID / 2) / 25, r = Math.hypot(u, v), eye = Math.min(Math.hypot(u + 0.36, v + 0.14), Math.hypot(u - 0.36, v + 0.14)) < 0.16, hands = Math.hypot(u, v - 0.16) < 0.07 || (Math.abs(u) < 0.045 && v > 0.16 && v < 0.74) || (Math.abs(v - 0.16) < 0.045 && u > 0 && u < 0.46);
+  return { me: r < 1, dark: eye || hands, r };
 }
 interface Hot { x: number; y: number; vx: number; vy: number }
 export class Crown {

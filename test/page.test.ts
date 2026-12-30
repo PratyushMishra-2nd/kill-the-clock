@@ -13,13 +13,13 @@ const until = (f: () => boolean, max = 400) => { for (let i = 0; i < max * 4 && 
 const touch = (id: number, clientX: number, clientY: number) => ({ pointerType: "touch", pointerId: id, clientX, clientY });
 beforeAll(async () => {
   Object.assign(globalThis, { innerWidth: 390, innerHeight: 844, devicePixelRatio: 1, matchMedia: () => ({ matches: false }), requestAnimationFrame: (f: any) => { next = f; }, localStorage: { getItem: (k: string) => saved[k] ?? null, setItem: (k: string, v: string) => { saved[k] = v; } } });
-  Object.assign(globalThis, { window: Object.assign(globalThis, { addEventListener: listen }), document: { querySelector: () => canvas, getElementById: el, addEventListener() {}, hidden: false } });
+  Object.assign(globalThis, { window: Object.assign(globalThis, { addEventListener: listen }), document: { querySelector: () => canvas, getElementById: (id: string) => id === "settings" ? Object.assign(el(id), { hidden: true }) : el(id), addEventListener() {}, hidden: false } });
   await import("../src/main.ts");
 });
 test("title hides the fight buttons; a tap starts the fight", () => {
-  run(0.2); expect(el("corner").hidden).toBe(true); expect(el("after").hidden).toBe(true);
+  run(0.2); expect(el("pause").hidden).toBe(true); expect(el("after").hidden).toBe(true);
   fire("pointerdown", touch(1, 195, 505)); run(0.5);
-  expect(el("corner").hidden).toBe(false);
+  expect(el("pause").hidden).toBe(false);
 });
 test("losing focus pauses the fight, and time stands still until you go on", () => {
   fire("blur"); expect(el("paused").hidden).toBe(false);
@@ -33,9 +33,9 @@ test("you win in the end, the score is kept and both next buttons work", () => {
   expect(JSON.parse(saved["kill-the-clock"]!)[0]).toBeGreaterThan(1);
   run(70); // the replay loops without trouble
   el("fewer").go(); run(0.2); expect(el("after").hidden).toBe(true);
-  fire("blur"); el("clocks").go(); run(0.2); expect(el("corner").hidden).toBe(true);
+  fire("blur"); el("clocks").go(); run(0.2); expect(el("pause").hidden).toBe(true);
 }, 240000);
-test("a locked clock ignores taps", () => { fire("pointerdown", touch(2, 335, 560)); run(0.2); expect(el("corner").hidden).toBe(true); });
+test("a locked clock ignores taps", () => { fire("pointerdown", touch(2, 335, 560)); run(0.2); expect(el("pause").hidden).toBe(true); });
 test("every life was kept", () => {
   expect(saved["kill-the-clock-lives"]!.split(",").length).toBeGreaterThanOrEqual(JSON.parse(saved["kill-the-clock"]!)[0]);
 });

@@ -3,7 +3,7 @@ import { BACK, CROWD, Crown } from "../src/crown.ts";
 import { Fx } from "../src/fx.ts";
 import { pack, paths } from "../src/life.ts";
 import { BRINK, Fight, LEVELS, STORM } from "../src/sim.ts";
-import { Wall } from "../src/wall.ts";
+import { Wall, worth } from "../src/wall.ts";
 import { bot } from "./bot.ts";
 
 const brink = (level: number) => { const f = new Fight(level); for (;;) { bot(f, 1); if (f.stormed) return f; f.again(); } };
@@ -12,13 +12,17 @@ test("the wall comes once, its hit repeats in every later loop, and it cannot be
   expect(all).toHaveLength(1); expect(all[0]!.power).toBe(Math.round(f.level.hp * STORM)); expect(f.brink).toBe(false);
   const by = f.everyone.find(s => s.shots.includes(all[0]!))!; if (by === f.me) f.again();
   expect(f.pastDamage(all[0]!.t) - f.pastDamage(all[0]!.t - 0.001)).toBeGreaterThanOrEqual(all[0]!.power);
-  expect(BRINK).toBeGreaterThan(STORM); // the wall never kills by itself, you finish the job
+  expect(BRINK).toBeGreaterThan(STORM); // an ordinary throw never kills by itself; the best one does
+  expect(worth(0)).toBeLessThan(worth(0.2)); expect(worth(0.2)).toBeLessThan(worth(0.4)); expect(worth(1)).toBeGreaterThanOrEqual(BRINK);
 });
-test("one touch reaches every bullet, wherever you stand, and the scene always ends", () => {
+test("the dash lasts four seconds wherever you stand, smashing more is worth more, and nothing smashed still ends well", () => {
   for (const l of [LEVELS[0]!, LEVELS[6]!]) for (const [x, y] of [[400, 710], [14, 14], [786, 400], [400, 270], [14, 786], [690, 400], [400, 560]] as const) {
     const w = new Wall(l, x, y), seen: string[] = []; expect(w.n).toBeGreaterThan(6500);
-    for (let i = 0; i < 60 * 30 && w.phase !== "over"; i++) { const p = w.update(1 / 60, 0, 0); if (p) seen.push(p); if (p === "shape") expect(w.lit).toBe(w.n); }
-    expect(seen).toEqual(["wait", "chain", "shape", "slam", "over"]); expect(Math.hypot(w.x - x, w.y - y)).toBeLessThan(2);
+    let went = 0;
+    for (let i = 0; i < 60 * 30 && w.phase !== "over"; i++) { const lazy = x === 14, p = w.update(1 / 60, lazy ? 0 : Math.cos(i / 9), lazy ? 0 : Math.sin(i / 23)); if (w.phase === "dash") went += 1 / 60; if (p) seen.push(p); }
+    expect(seen).toEqual(["dash", "wind", "fly", "impact", "over"]); expect(Math.hypot(w.x - x, w.y - y)).toBeLessThan(2); expect(went).toBeGreaterThan(3.9); expect(went).toBeLessThan(5.4);
+    if (x === 14) expect(w.caught).toBe(0); else { expect(w.caught).toBeGreaterThan(500); console.log(`smashed ${w.caught} of ${w.n}, worth ${(w.part * 100).toFixed(0)}%`); }
+    expect(w.part).toBeGreaterThan(0.05);
   }
 });
 test("a life survives being saved, and broken ones are skipped", () => {

@@ -1,10 +1,12 @@
 // The fight. Everything here is a function of time, so time can run backwards and past selves replay exactly.
 export const SIZE = 800, MID = SIZE / 2, HZ = 60, LOOP = 20, TICKS = LOOP * HZ;
-export const BOSS_R = 78, SPEED = 430, HIT_R = 6, SHOT_SPEED = 900, SAFE = 1, ORB_R = 34, NEAR = 115, GRACE = 1.2;
+export const BOSS_R = 78, SPEED = 430, SHOT_SPEED = 900, SAFE = 1, ORB_R = 36, NEAR = 112, GRACE = 1.2;
+/** Everything is drawn at exactly the size that counts: a bullet is `r` wide from its middle, a hand HAND_R, and you ME_R. You are hit when the pictures touch. */
+export const ME_R = 12, HAND_R = 9;
 /** A fallen past self leaves a small rocket for this long. Only the newest few do. */
 export const DROP_TIME = 5, DROPS = 3;
-/** Below this share of health a clock fills the arena with bullets, once per fight. The answer costs it STORM of its health. */
-export const BRINK = 0.3, STORM = 0.2;
+/** Below this share of health a clock fills the arena with bullets, once per fight. An ordinary answer costs it STORM of its health. */
+export const BRINK = 0.4, STORM = 0.22;
 
 /** Moves in polar form around (ox, oy). `hold` stops it at that radius; `back` sends it out that far and home again. */
 export interface Bullet { t0: number; t1: number; ox: number; oy: number; r0: number; a: number; speed: number; spin: number; hold: number; back: number; r: number }
@@ -33,30 +35,30 @@ class Score {
   x = MID; y = MID;
   add(t0: number, a: number, speed: number, o: Partial<Bullet> = {}) {
     const r0 = o.r0 ?? BOSS_R, reach = o.ox === undefined && this.x === MID ? 585 : 1000;
-    this.b.push({ t0, t1: t0 + (reach - r0) / speed, ox: this.x, oy: this.y, r0, a, speed, spin: 0, hold: 0, back: 0, r: 8, ...o });
+    this.b.push({ t0, t1: t0 + (reach - r0) / speed, ox: this.x, oy: this.y, r0, a, speed, spin: 0, hold: 0, back: 0, r: 11, ...o });
   }
   ring(from: number, to: number, every: number, count: number, speed: number, gap = 0, spin = 0) {
     for (let t = from, k = 0; t < to; t += every, k++)
       for (let i = gap; i < count; i++) this.add(t, (i + (k % 2) / 2) / count * TAU + (gap ? k * 0.9 : 0), speed, { spin: k % 2 ? -spin : spin });
   }
   spiral(from: number, to: number, every: number, arms: number, turn: number, speed: number, spin = 0) {
-    for (let t = from, k = 0; t < to; t += every, k++) for (let i = 0; i < arms; i++) this.add(t, i / arms * TAU + k * turn, speed, { r: 7, spin });
+    for (let t = from, k = 0; t < to; t += every, k++) for (let i = 0; i < arms; i++) this.add(t, i / arms * TAU + k * turn, speed, { r: 10, spin });
   }
   /** Big eggs that fly out, stop, and burst. */
   eggs(from: number, to: number, every: number, shards: number, speed: number) {
     for (let t = from, k = 0; t < to; t += every, k++) {
       const a = k * 2.4 + 0.5, far = 200 + (k % 3) * 60, land = t + 1.6;
       this.add(t, a, (far - BOSS_R) / 0.9, { hold: far, t1: land, r: 17 });
-      for (let i = 0; i < shards; i++) this.add(land, i / shards * TAU + k, speed, { ox: this.x + Math.cos(a) * far, oy: this.y + Math.sin(a) * far, r0: 6, r: 7 });
+      for (let i = 0; i < shards; i++) this.add(land, i / shards * TAU + k, speed, { ox: this.x + Math.cos(a) * far, oy: this.y + Math.sin(a) * far, r0: 6, r: 10 });
     }
   }
   /** Goes out and comes home. */
   yoyo(from: number, to: number, every: number, count: number, far: number, time: number, spin: number) {
-    for (let t = from, k = 0; t < to; t += every, k++) for (let i = 0; i < count; i++) this.add(t, (i + k * 0.37) / count * TAU, 1, { back: far, t1: t + time, spin: k % 2 ? -spin : spin, r: 9 });
+    for (let t = from, k = 0; t < to; t += every, k++) for (let i = 0; i < count; i++) this.add(t, (i + k * 0.37) / count * TAU, 1, { back: far, t1: t + time, spin: k % 2 ? -spin : spin, r: 11 });
   }
   /** A turning circle of beads with doors in it. */
   orbit(from: number, to: number, count: number, doors: number, radius: number, spin: number) {
-    for (let i = 0; i < count; i++) if (i % Math.floor(count / doors) > 2) this.add(from, i / count * TAU, 140, { hold: radius, t1: to, spin, r: 8 });
+    for (let i = 0; i < count; i++) if (i % Math.floor(count / doors) > 2) this.add(from, i / count * TAU, 140, { hold: radius, t1: to, spin, r: 11 });
   }
 }
 function level(name: string, hp: number, stars: [number, number], orbs: [number, number, number, OrbKind][], hands: Omit<Hand, "x" | "y">[], fill: (s: Score) => void, two: Partial<Pick<Level, "x" | "ghost">> = {}): Level {
@@ -64,6 +66,13 @@ function level(name: string, hp: number, stars: [number, number], orbs: [number,
   const x = two.x ?? MID, y = MID, rings = new Map<string, { t: number; x: number; y: number; n: number }>();
   for (const b of s.b) if (b.r0 === BOSS_R) { const k = `${b.t0} ${b.ox}`, r = rings.get(k); if (r) r.n++; else rings.set(k, { t: b.t0, x: b.ox, y: b.oy, n: 1 }); }
   return { name, hp, stars, x, y, ghost: two.ghost, volleys: [...rings.values()].filter(r => r.n >= 8), hands: hands.map(h => ({ x, y, ...h })), bullets: s.b.sort((a, b) => a.t0 - b.t0), orbs: orbs.map(([t0, turn, far, kind]) => ({ t0, x: MID + Math.cos(turn * TAU) * far, y: MID + Math.sin(turn * TAU) * far, kind })) };
+}
+/** How hard it is: the share of its health a clock has, how fast it fires, and how many of its bullets it keeps. */
+export const MODES = [{ name: "Easy", hp: 0.65, speed: 0.84, keep: 0.7 }, { name: "Normal", hp: 1, speed: 1, keep: 1 }, { name: "Hard", hp: 1.3, speed: 1.22, keep: 1 }] as const;
+/** The same clock for another kind of player. Bullets that stop or come home keep their timing. */
+function tuned(l: Level, hard: number): Level {
+  const { hp, speed, keep } = MODES[hard]!; if (hard === 1) return l;
+  return { ...l, hp: Math.round(l.hp * hp), hands: l.hands.map(h => ({ ...h, speed: h.speed * speed })), bullets: l.bullets.filter((_, i) => i * 0.618 % 1 < keep).map(b => b.hold || b.back ? b : { ...b, speed: b.speed * speed, t1: b.t0 + (b.t1 - b.t0) / speed }) };
 }
 const UP = -Math.PI / 2;
 export const LEVELS: Level[] = [
@@ -75,13 +84,13 @@ export const LEVELS: Level[] = [
     [0, 1, 2, 3].map(i => ({ on: 7, angle: UP + i * Math.PI / 2, speed: 0.32, length: 600 })),
     s => { s.ring(1, 20, 1.5, 22, 165, 6); s.ring(12, 20, 2, 10, 110); }),
   level("Sir Tock", 920, [4, 7], [[2, 0.9, 260, "shield"], [5, 0.4, 270, "triple"], [11, 0.65, 260, "rocket"]], [],
-    s => { s.yoyo(1, 18, 2.1, 9, 300, 4.2, 0.35); s.spiral(3, 20, 0.28, 3, 0.21, 140, 0.18); }),
+    s => { s.yoyo(1, 18, 2.1, 8, 300, 4.2, 0.35); s.spiral(3, 20, 0.34, 3, 0.21, 140, 0.18); }),
   level("Grandpa", 1130, [5, 10], [[2, 0.2, 260, "triple"], [6, 0.7, 260, "shield"], [10, 0.5, 260, "triple"], [14, 0, 260, "rocket"]],
     [{ on: 3, angle: Math.PI / 2, speed: 1.1, length: 600, swing: 1.15 }],
-    s => { s.ring(1, 20, 1.7, 16, 125, 0, 0.28); s.eggs(8, 19, 1.9, 9, 135); s.spiral(12, 20, 0.35, 2, 0.4, 170); }),
+    s => { s.ring(1, 20, 1.8, 14, 125, 0, 0.28); s.eggs(8, 19, 1.9, 9, 135); s.spiral(12, 20, 0.35, 2, 0.4, 170); }),
   level("Midnight", 1420, [8, 15], [[2, 0.35, 260, "triple"], [5, 0.85, 260, "shield"], [9, 0.1, 260, "rocket"], [13, 0.6, 260, "shield"], [16, 0.25, 260, "rocket"]],
     [{ on: 4, angle: UP, speed: -0.5, length: 600 }, { on: 10, angle: -UP, speed: 0.9, length: 190 }],
-    s => { s.spiral(1, 20, 0.22, 4, -0.16, 145); s.yoyo(6, 17, 3, 8, 280, 4, 0.3); s.ring(3, 20, 2.6, 18, 120, 5); s.eggs(12, 19, 2.2, 8, 130); }),
+    s => { s.spiral(1, 20, 0.29, 4, -0.16, 145); s.yoyo(6, 17, 3, 8, 280, 4, 0.3); s.ring(3, 20, 2.6, 16, 120, 5); s.eggs(12, 19, 2.2, 8, 130); }),
   // The one you killed plays its old tune again, and nothing can stop it. The living one answers.
   level("Two Midnights", 1150, [8, 15], [[2, 0.25, 260, "triple"], [5, 0.75, 260, "shield"], [9, 0.25, 300, "rocket"], [13, 0.75, 300, "shield"]],
     [{ on: 7, angle: 0, speed: 0.55, length: 230 }],
@@ -101,13 +110,13 @@ export function killer(l: Level, x: number, y: number, t: number, margin = 0): B
   for (const b of l.bullets) {
     if (b.t0 > t) break;
     if (b.t1 < t) continue;
-    const [bx, by] = place(b, t), r = b.r + HIT_R + margin;
+    const [bx, by] = place(b, t), r = b.r + ME_R + margin;
     if ((bx - x) ** 2 + (by - y) ** 2 < r * r) return b;
   }
   for (const h of l.hands) {
     if (t < h.on) continue;
-    const a = handAngle(h, t), dx = x - h.x, dy = y - h.y, along = dx * Math.cos(a) + dy * Math.sin(a);
-    if (along > 0 && along < h.length && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) < 7 + HIT_R + margin) return h;
+    const a = handAngle(h, t), dx = x - h.x, dy = y - h.y, along = Math.min(h.length, Math.max(BOSS_R, dx * Math.cos(a) + dy * Math.sin(a)));
+    if (Math.hypot(dx - along * Math.cos(a), dy - along * Math.sin(a)) < HAND_R + ME_R + margin) return h;
   }
   return null;
 }
@@ -125,7 +134,7 @@ export class Fight {
   /** all the damage past selves will do if you last the whole loop */
   promise = 0;
   private nextShot = 0;
-  constructor(readonly index: number) { this.level = LEVELS[index]!; this.begin(); }
+  constructor(readonly index: number, readonly hard = 1) { this.level = tuned(LEVELS[index]!, hard); this.begin(); }
 
   get t() { return this.tick / HZ; }
   get everyone() { return [...this.past, this.me]; }
@@ -163,12 +172,12 @@ export class Fight {
     return out;
   }
 
-  /** The clock is about to throw everything it has. Time should stop until `touch`. */
+  /** The clock is about to throw everything it has. Time should stop until `throw`. */
   get brink() { return !this.stormed && !this.won && !this.me.died && this.t > SAFE && this.tick < TICKS && this.hp() <= this.level.hp * BRINK; }
-  /** You touched one bullet and it took all the others with it. The hit is yours, so it happens again in every loop. */
-  touch() {
+  /** Everything you smashed lands on the clock and takes `part` of its health. The hit is yours, so it happens again in every loop. */
+  throw(part = STORM) {
     const t = this.t, m = this.me; this.stormed = true;
-    m.shots.push({ t, hit: t, x: m.x.at(-1)!, y: m.y.at(-1)!, power: Math.round(this.level.hp * STORM), kind: "storm" });
+    m.shots.push({ t, hit: t, x: m.x.at(-1)!, y: m.y.at(-1)!, power: Math.round(this.level.hp * part), kind: "storm" });
     if (!m.shields.some(s => s.broke === Infinity)) m.shields.push({ up: t, broke: t }); // a moment to find your feet
   }
 

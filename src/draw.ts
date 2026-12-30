@@ -1,4 +1,4 @@
-import { BOSS_R, DROP_TIME, GRACE, HZ, LOOP, MID, SHOT_SPEED, SIZE, handAngle, place, type Bullet, type Fight, type Hand, type OrbKind, type Self } from "./sim.ts";
+import { BOSS_R, DROP_TIME, GRACE, HAND_R, HZ, LOOP, ME_R, MID, SHOT_SPEED, SIZE, handAngle, place, type Bullet, type Fight, type Hand, type OrbKind, type Self } from "./sim.ts";
 import { INK, LOOKS, boss } from "./boss.ts";
 import type { Fx } from "./fx.ts";
 
@@ -43,10 +43,10 @@ function hero(c: Ctx, s: Self, i: number, t: number, me: boolean, at: { x: numbe
   const next = Math.min(last, k + 1), part = now - k, x = s.x[k]! + (s.x[next]! - s.x[k]!) * part, y = s.y[k]! + (s.y[next]! - s.y[k]!) * part, a = Math.atan2(at.y - y, at.x - x), color = me ? "#fff" : hue(i);
   for (let j = 1; j < 6; j++) { const q = k - j * 3; if (q < 0) break; c.globalAlpha = 0.3 - j * 0.05; circle(c, s.x[q]!, s.y[q]!, 12 - j * 1.6, color); }
   c.globalAlpha = 1;
-  c.save(); c.translate(x, y); c.rotate(a);
+  c.save(); c.translate(x, y); c.scale(ME_R / 14, ME_R / 14); c.rotate(a);
   if (me) { c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 25, 0, 7); c.stroke(); }
-  const body = () => { c.beginPath(); c.arc(0, 0, me ? 15 : 13, 0, 7); if (t >= s.triple) for (const d of [-9, 0, 9]) c.rect(4, d - 3, 18, 6); else c.rect(6, -5, 17, 10); };
-  c.strokeStyle = INK; c.lineWidth = 7; c.lineJoin = "round"; body(); c.stroke(); c.fillStyle = color; body(); c.fill();
+  const body = () => { c.beginPath(); c.arc(0, 0, 12, 0, 7); if (t >= s.triple) for (const d of [-9, 0, 9]) c.rect(4, d - 3, 18, 6); else c.rect(6, -5, 17, 10); };
+  c.strokeStyle = INK; c.lineWidth = 4; c.lineJoin = "round"; body(); c.stroke(); c.fillStyle = color; body(); c.fill();
   c.rotate(-a);
   circle(c, -5, -2, 2.6, INK); circle(c, 5, -2, 2.6, INK);
   if (!me) hat(c, hatOf(s, i), t);
@@ -134,14 +134,14 @@ function danger(c: Ctx, f: Fight, s: Scene) {
     const line = (color: string, w: number) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(sx, sy); c.lineTo(x, y); c.stroke(); };
     c.lineCap = "round";
     if (warn) { c.setLineDash([14, 14]); line("rgba(255,93,115,.75)", 5); c.setLineDash([]); }
-    else { line(INK, 22); line(pulse && s.killer === h ? "#fff" : HAND, 15); line("#ffe1e5", 4); }
+    else { line(INK, HAND_R * 2); line(pulse && s.killer === h ? "#fff" : HAND, 13); line("#ffe1e5", 4); }
   }
   for (const b of l.bullets) {
     if (b.t0 > t) break;
     if (b.t1 < t) continue;
-    const [x, y] = place(b, t), hit = pulse && s.killer === b, r = b.r * (b.r > 12 ? 1 + Math.sin(t * 25) * 0.1 : hit ? 1.8 : 1);
+    const [x, y] = place(b, t), hit = pulse && s.killer === b, r = b.r * (b.r > 12 ? 0.96 + Math.sin(t * 25) * 0.04 : hit ? 1.8 : 1);
     c.globalAlpha = pulse && !hit ? 0.4 : 1;
-    circle(c, x, y, r + 5, INK); circle(c, x, y, r + 2, hit ? "#fff" : BULLET); circle(c, x, y, r - 2, hit ? BULLET : "#fff1e8");
+    circle(c, x, y, r, INK); circle(c, x, y, r * 0.82, hit ? "#fff" : BULLET); circle(c, x, y, r * 0.45, hit ? BULLET : "#fff1e8");
   }
   c.globalAlpha = 1;
 }

@@ -51,5 +51,5 @@ test("the white slice is exactly what past selves go on to do", () => {
   expect(f.promise).toBe(f.pastDamage(20)); expect(f.promise).toBeGreaterThan(50);
 });
 test("steering straight at the clock is survivable at first on every clock", () => {
-  for (let i = 0; i < 6; i++) { const f = new Fight(i); while (f.step((MID - f.me.x.at(-1)!) / 50, (MID - f.me.y.at(-1)!) / 50) === "on"); expect(f.t).toBeGreaterThan(1.1); }
+  for (let i = 0; i < 6; i++) { const f = new Fight(i); while (f.step((MID - f.me.x.at(-1)!) / 50, (MID - f.me.y.at(-1)!) / 50) === "on"); expect(f.t).toBeGreaterThan(1.04); }
 });

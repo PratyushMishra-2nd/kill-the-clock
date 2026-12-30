@@ -13,9 +13,32 @@ button.main{background:#ffd45e}button.main:hover{background:#ffe08a}
 #corner button{font-size:17px;min-height:44px;padding:0 12px}
 #after{position:fixed;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;justify-content:center;gap:12px;padding:0 12px;pointer-events:none}#after button{pointer-events:auto}
 #paused{position:fixed;inset:0;margin:auto;width:min(300px,86vw);height:max-content;display:grid;gap:14px;text-align:center;color:#fff}
-#paused h2{font:52px/1 "Lilita One",sans-serif;margin:0 0 6px}#paused button{min-height:56px;font-size:24px}</style></head>
+#paused h2,#settings h2{font:52px/1 "Lilita One",sans-serif;margin:0 0 6px}#paused button{min-height:56px;font-size:24px}
+#settings{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,5,20,.72);color:#fff;font:22px/1.2 "Lilita One",sans-serif}
+#settings form{width:min(460px,92vw);max-height:92vh;overflow:auto;display:grid;gap:18px;padding:28px 30px 30px;box-sizing:border-box;background:#3a1550;border:5px solid #160a24;border-radius:28px;box-shadow:0 9px 0 #160a24}
+#settings h2{text-align:center;margin:0;font-size:44px}
+#settings fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#settings legend{padding:0;margin-bottom:8px}
+#settings fieldset label{display:grid;cursor:pointer}#settings fieldset input{position:absolute;opacity:0;pointer-events:none}
+#settings fieldset span{display:grid;place-items:center;min-height:48px;border:4px solid #160a24;border-radius:16px;background:#5a2b76;font-size:20px}
+#settings fieldset input:checked+span{background:#ffd45e;color:#160a24;box-shadow:0 5px 0 #160a24}#settings fieldset input:focus-visible+span{outline:4px solid #7cc4ff;outline-offset:2px}
+#settings p{margin:0;color:#ffd98a;font-size:17px}
+#settings .row{display:grid;grid-template-columns:150px 1fr 52px;align-items:center;gap:12px}#settings output{text-align:right}
+#settings input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;border:4px solid #160a24;border-radius:12px;background:linear-gradient(#ffd45e,#ffd45e) 0/var(--v,50%) 100% no-repeat #5a2b76;cursor:pointer;box-sizing:content-box}
+#settings input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;border:4px solid #160a24}
+#settings input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid #160a24}
+#settings input[type=range]:focus-visible{outline:4px solid #7cc4ff;outline-offset:4px}
+#settings .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}</style></head>
 <body><canvas aria-label="Kill the Clock. Move with the mouse, a finger or the arrow keys. You shoot by yourself. P pauses, M turns sound off."></canvas><p id="status" aria-live="polite"></p>
-<div id="corner" hidden><button id="sound">Sound on</button><button id="pause">Pause</button></div>
+<div id="corner"><button id="settle">Settings</button><button id="pause" hidden>Pause</button></div>
 <div id="after" hidden><button id="fewer">Use fewer</button><button id="save">Save picture</button><button id="next" class="main">Next</button></div>
-<div id="paused" role="dialog" aria-label="Paused" hidden><h2>Paused</h2><button id="resume" class="main">Keep fighting</button><button id="retry">Start again</button><button id="clocks">All clocks</button></div>
+<div id="paused" role="dialog" aria-label="Paused" hidden><h2>Paused</h2><button id="resume" class="main">Keep fighting</button><button id="settle2">Settings</button><button id="retry">Restart</button><button id="clocks">All clocks</button></div>
+<div id="settings" role="dialog" aria-modal="true" aria-label="Settings" hidden><form>
+<h2>Settings</h2>
+<fieldset><legend>Difficulty</legend><label><input type="radio" name="hard" id="hard0"><span>Easy</span></label><label><input type="radio" name="hard" id="hard1"><span>Normal</span></label><label><input type="radio" name="hard" id="hard2"><span>Hard</span></label></fieldset>
+<p id="later" hidden>Counts from the next fight. Restart to use it now.</p>
+<label class="row"><span>Music</span><input type="range" id="music" min="0" max="100"><output id="music-now"></output></label>
+<label class="row"><span>Effects</span><input type="range" id="effects" min="0" max="100"><output id="effects-now"></output></label>
+<label class="row"><span>Screen shake</span><input type="range" id="shake" min="0" max="100"><output id="shake-now"></output></label>
+<div class="pair"><button type="button" id="full">Full screen</button><button type="button" id="restart">Restart</button></div>
+<button type="button" id="settled" class="main">Done</button></form></div>
 <script type="module">/*SCRIPT*/</script></body></html>
