@@ -9,6 +9,7 @@ import { Escape } from "./escape.ts";
 import { Fx } from "./fx.ts";
 import { Hole } from "./hole.ts";
 import { Home } from "./home.ts";
+import { Lesson } from "./lesson.ts";
 import { aims, keep, keepAims, lives } from "./life.ts";
 import { Mutiny } from "./mutiny.ts";
 import { PIC, portrait } from "./portrait.ts";
@@ -34,6 +35,7 @@ let paused = false, countdown = 0, killedBy: Bullet | Hand | null = null, starsS
 let ending: Home | null = null, rubble: Rubble | null = null; // every bullet on its way back, and what is left of the clock
 let bite: Bite | null = null; const bitten = new Set<number>(); // which clocks have already eaten the button today
 let act: Act | null = null; const seen = new Set<string>(); // scenes you have already met, so that a second try gets to the point
+let lesson: Lesson | null = null; // how to play
 let wall: Wall | null = null, crown: Crown | null = null, crowned = false, chimed = 0;
 /** The fewest selves for each clock, for easy, normal and hard. A clock you have beaten at any of them stays open. */
 const BEST = ["kill-the-clock-easy", "kill-the-clock", "kill-the-clock-hard"];
@@ -65,18 +67,25 @@ window.addEventListener("resize", resize); resize();
 function buttons() {
   $("corner").hidden = mode === "bite"; $("pause").hidden = mode === "title" || mode === "won" && !looming(); $("paused").hidden = !paused; $("after").hidden = mode !== "won";
   if (looming()) $("after").hidden = true; // nothing to press: it is not over
-  if (mode === "won") $("next").textContent = fight.index >= LAST ? "Take the crown" : `Next: ${LEVELS[fight.index + 1]!.name}`;
+  $("learn").hidden = mode !== "title" && !lesson; $("learn").textContent = lesson ? "Skip lesson" : "How to play"; $("learn").className = !lesson && !LEVELS.some((_, i) => beaten(i)) ? "main" : ""; // gold until you have beaten a clock
+  $("fewer").hidden = $("save").hidden = !!lesson;
+  if (mode === "won") $("next").textContent = lesson ? `Play: ${LEVELS[open()]!.name}` : fight.index >= LAST ? "Take the crown" : `Next: ${LEVELS[fight.index + 1]!.name}`;
 }
 function begin() { quiet(); mode = "play"; bite = null; ending = null; rubble = null; act?.end(); act = null; wall = null; crown = null; clock = 0; owed = 0; view = 0; hpSeen = fight.level.hp; stepSeen = -1; killedBy = null; fx.clear(); buttons(); }
-function start(level: number) { landing = mode === "title" || mode === "bite"; best = bests[settings.hard]!; fight = new Fight(level, settings.hard); hurt = shake = 0; target = null; paused = false; countdown = 0; begin(); }
-function home() { quiet(); mode = "title"; bite = null; ending = null; rubble = null; act?.end(); act = null; wall = null; crown = null; clock = 0; paused = false; countdown = 0; best = bests[settings.hard]!; fight = new Fight(open(), settings.hard); view = 0; hurt = shake = 0; fx.clear(); buttons(); }
+function start(level: number) { lesson = null; landing = mode === "title" || mode === "bite"; best = bests[settings.hard]!; fight = new Fight(level, settings.hard); hurt = shake = 0; target = null; paused = false; countdown = 0; begin(); }
+/** How to play: a fight that explains itself. Nothing in it is kept. */
+function learn() { start(0); lesson = new Lesson(settings.hard); fight = lesson.fight; begin(); tell(); }
+function tell() { status.textContent = lesson!.text.join(". "); }
+/** Ends a life of the lesson and says why. */
+function relearn(how: "died" | "time") { lesson!.over(how); status.textContent = lesson!.end.join(" "); }
+function home() { lesson = null; quiet(); mode = "title"; bite = null; ending = null; rubble = null; act?.end(); act = null; wall = null; crown = null; clock = 0; paused = false; countdown = 0; best = bests[settings.hard]!; fight = new Fight(open(), settings.hard); view = 0; hurt = shake = 0; fx.clear(); buttons(); }
 /** Play was pressed: the first time, the clock on the title answers by itself. */
 function go() { const i = open(); if (!stage || calm || bitten.has(i)) return start(i); bitten.add(i); mode = "bite"; clock = 0; bite = new Bite(i, fx, bump); buttons(); }
 /** Midnight is beaten for the first time, and the next fight will start by itself. */
 const looming = () => mode === "won" && fight.index === TWINS - 1 && !beaten(TWINS);
 function pause() { if (paused || !["play", "wall", "act", "turn", "dead", "rewind", "crown", "finish", "twist"].includes(mode) && !looming()) return; paused = true; quiet(); countdown = 0; held.clear(); finger = null; buttons(); $("resume").focus(); }
 function resume() { if (!paused) return; paused = false; countdown = 1.5; if (touch) target = null; buttons(); }
-function next() { if (fight.index >= LAST) { mode = "crown"; clock = 0; stepSeen = -1; fx.clear(); target = null; crown = new Crown(lives(), fx); sound("bell"); buttons(); } else start(fight.index + 1); }
+function next() { if (lesson) start(open()); else if (fight.index >= LAST) { mode = "crown"; clock = 0; stepSeen = -1; fx.clear(); target = null; crown = new Crown(lives(), fx); sound("bell"); buttons(); } else start(fight.index + 1); }
 function press(p?: { x: number; y: number }) { // on the canvas, or Space and Enter
   sound("wake");
   if (mode === "title") {
@@ -117,6 +126,7 @@ window.addEventListener("keydown", e => {
   if (k === "p" || k === "escape") { if (paused) resume(); else if (mode === "won" || (mode === "crown" && crown!.dead)) home(); else pause(); return; }
   if (mode === "title" && +k >= 1 && +k <= open() + 1) { sound("wake"); return start(+k - 1); }
   if ((k === " " || k === "enter") && !onButton) { e.preventDefault(); if (e.repeat) return; if (mode === "won") { if (clock > 1) next(); } else press(); }
+  if (k === "h" && mode === "title") { sound("wake"); return learn(); }
   if (DIR[k]) { e.preventDefault(); if (mode === "title" && !e.repeat) press(); held.add(k); target = null; }
 });
 window.addEventListener("keyup", e => held.delete(e.key.toLowerCase()));
@@ -144,11 +154,11 @@ for (const k of ["music", "effects", "shake"] as const) {
 for (const i of [0, 1, 2]) $(`hard${i}`).addEventListener("change", () => { set({ hard: i }); if (mode === "title") home(); showSettings(); sound("pick"); });
 document.addEventListener("fullscreenchange", () => { if (!$("settings").hidden) showSettings(); });
 function full() { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => { status.textContent = "This browser does not allow full screen here."; }); }
-function restart() { if (mode === "crown") { paused = false; next(); } else start(fight.index); }
+function restart() { if (mode === "crown") { paused = false; next(); } else if (lesson) learn(); else start(fight.index); }
 const click = (id: string, f: () => void) => $(id).addEventListener("click", () => { sound("press"); $(id).blur(); f(); });
 click("settle", openSettings); click("settle2", openSettings); click("settled", closeSettings); click("full", full); click("restart", () => { $("settings").hidden = true; restart(); });
 click("pause", () => paused ? resume() : pause()); click("resume", resume); click("retry", restart); click("clocks", home);
-click("fewer", () => start(fight.index)); click("next", next); click("save", save);
+click("learn", () => lesson ? home() : learn()); click("fewer", () => start(fight.index)); click("next", next); click("save", save);
 
 function save() {
   if (saving) return;
@@ -221,13 +231,13 @@ function smash() {
 
 function end(r: "died" | "time" | "won", x = fight.here[0], y = fight.here[1]) {
   const n = fight.lives;
-  clock = 0; keep(fight.me);
+  clock = 0; if (!lesson) keep(fight.me);
   if (r === "won") {
-    mode = "finish"; if (stage) ending = new Home(fight.level, fight.t, fight.index, fx, bump); sound("crack"); starsShown = 0; record = !best[fight.index] || n < best[fight.index]!;
+    mode = "finish"; if (stage) ending = new Home(fight.level, fight.t, fight.index, fx, bump); sound("crack"); starsShown = 0; record = !lesson && (!best[fight.index] || n < best[fight.index]!);
     if (record) { best[fight.index] = n; try { localStorage.setItem(BEST[fight.hard]!, JSON.stringify(best)); } catch { /* storage may be off */ } }
     status.textContent = `${fight.level.name} beaten with ${n} of you.`; return;
   }
-  mode = "dead"; ended = r; status.textContent = `Time rewinds. There are now ${fight.everyone.length + 1} of you.`;
+  mode = "dead"; ended = r; status.textContent = `Time rewinds. There are now ${fight.everyone.length + 1} of you.`; if (lesson) relearn(r);
   if (r === "time") { sound("bell"); fx.burst(x, y, 50, ["#ffd45e", "#fff"], 380); return; }
   if (fight.paradox) { killedBy = null; sound("paradox"); bump(1); for (let i = 0; i < 4; i++) fx.ring(x, y, 460 - i * 90, i % 2 ? "#5ce1e6" : "#fff", 0.7, i * 0.06); fx.burst(x, y, 90, ["#fff", "#5ce1e6", "#b69cff"], 640, { life: 0.8 }); return; }
   killedBy = killer(fight.level, x, y, fight.t); sound("died"); bump(0.9); fx.ring(x, y, 150, "#ffffff"); fx.burst(x, y, 30, ["#fff", hue(n - 1)], 420);
@@ -246,9 +256,14 @@ function update(dt: number) {
     owed += dt;
     while (owed >= 1 / HZ && mode === "play") {
       owed -= 1 / HZ;
-      const from = fight.t, back = fight.dir < 0, r = fight.step(...steer());
+      const from = fight.t, back = fight.dir < 0, r = (lesson?.before(), fight.step(...steer()));
       if (back) { show(fight.t, from, true); if (fight.dir > 0) { countdown = 0.9; sound("bell"); bump(0.6); fx.ring(...fight.here, 320, "#fff", 0.6); fx.pop(...fight.here, "One life, three of you!"); stepSeen = Math.floor(fight.t / STEP); break; } }
       else show(from, fight.t);
+      if (lesson && r === "on") {
+        const now = lesson.after(); if (fight.t < from) stepSeen = Math.floor(fight.t / STEP); // it started over, and so does the music
+        if (now === "step") { sound("pick"); fx.ring(...fight.here, 120, "#ffd45e"); tell(); }
+        if (now === "late") { mode = "dead"; clock = 0; ended = "died"; killedBy = null; sound("died"); relearn("died"); break; }
+      }
       if (landing && fight.t > 0.4) { landing = false; if (stage) { bump(0.7); sound("slam"); fx.ring(fight.level.x, fight.level.y, 380, "#ffffff", 0.6); fx.burst(fight.level.x, fight.level.y, 40, [LOOKS[fight.index]!.line, "#fff"], 520, { life: 0.6, size: 8 }); } }
       if (r === "won" && fight.index === TWINS - 1 && stage) { mode = "act"; clock = 0; owed = 0; act = new Escape(fight, fx, bump, stage); }
       else if (r !== "on") end(r);
@@ -293,7 +308,7 @@ function update(dt: number) {
   else if (mode === "rewind") {
     const k = Math.min(1, clock / rewindFor);
     view = fight.t * (1 - k * k * (3 - 2 * k));
-    if (k === 1) { fight.again(); taught = true; if (touch) target = null; begin(); }
+    if (k === 1) { if (lesson) { lesson.rewound(); tell(); } else fight.again(); taught = true; if (touch) target = null; begin(); }
   } else if (mode === "finish") {
     const slow = SLOW * 4;
     view = Math.max(0, fight.t - SLOW + Math.min(SLOW, clock / 4));
@@ -302,7 +317,7 @@ function update(dt: number) {
   } else if (mode === "won") {
     if (looming() && clock > 2.6) { mode = "twist"; clock = 0; buttons(); return; }
     const got = earned(fight.index, fight.lives), due = Math.min(got, Math.floor((clock - 0.5) / 0.35) + 1);
-    if (due > starsShown) { starsShown = due; bump(0.35); sound("star", due); }
+    if (!lesson && due > starsShown) { starsShown = due; bump(0.35); sound("star", due); }
     // After the bang, the winning loop plays again behind the score.
     const wait = stage ? 3.6 : 2.6, before = view, loop = fight.t + wait, t = (clock - wait) % loop;
     if (clock < wait) return;
@@ -348,16 +363,20 @@ function paint(now: number, dt: number) {
   if (mode === "title") { const b = best.slice(0, shown()); title(c, b, b.map((n, i) => earned(i, n)), open(), calm ? 6 : clock, crowned, !!deep); return; }
   if (wall || act) { if (paused) { c.fillStyle = "rgba(10,5,20,.6)"; c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.fill(); } if (countdown > 0) words(c, String(Math.ceil(countdown * 2)), [], 250, 130); return; }
   c.textAlign = "left"; c.lineJoin = "round"; c.strokeStyle = INK; c.lineWidth = 9; c.fillStyle = "#fff"; c.font = '40px "Lilita One", sans-serif'; const count = n === 1 ? "1 of you" : `${n} of you`; c.strokeText(count, 28, 60); c.fillText(count, 28, 60);
-  if (mode === "play" && clock < 2 && !countdown && fight.dir > 0) {
-    if (n === 1) { const [three] = LEVELS[i]!.stars; words(c, i === YOU ? "You aimed this." : i ? LEVELS[i]!.name : "", i ? [] : ["Move to dodge. You shoot by yourself."], i ? 180 : 100, 76); if (i || beaten(0)) { stars(c, 3, MID - 82, 228, 15, 36); c.textAlign = "left"; c.font = '32px "Lilita One", sans-serif'; c.strokeText(`${three} of you`, MID - 10, 239); c.fillStyle = "#ffd98a"; c.fillText(`${three} of you`, MID - 10, 239); } }
+  if (mode === "play" && (lesson ? lesson.step === "past" : clock < 2) && !countdown && fight.dir > 0) {
+    if (lesson) { /* the card says it all */ }
+    else if (n === 1) { const [three] = LEVELS[i]!.stars; words(c, i === YOU ? "You aimed this." : i ? LEVELS[i]!.name : "", i ? [] : ["Move to dodge. You shoot by yourself."], i ? 180 : 100, 76); if (i || beaten(0)) { stars(c, 3, MID - 82, 228, 15, 36); c.textAlign = "left"; c.font = '32px "Lilita One", sans-serif'; c.strokeText(`${three} of you`, MID - 10, 239); c.fillStyle = "#ffd98a"; c.fillText(`${three} of you`, MID - 10, 239); } }
     else words(c, fight.promise >= fight.level.hp ? "Just survive!" : `${n} of you now`, n === 2 ? ["White: what past you will hit."] : [], 170, 56);
     const past = fight.past[0], k = Math.min(Math.round(view * HZ), (past?.x.length ?? 1) - 1);
     if (n === 2 && past && !fight.doomed()) { const [x, y] = on(past.x[k]!, past.y[k]!); c.textAlign = "center"; c.font = '30px "Lilita One", sans-serif'; c.lineWidth = 9; c.strokeText("Past you", x, y - 40); c.fillStyle = hue(0); c.fillText("Past you", x, y - 40); }
   }
+  if (lesson && mode === "play") lesson.say(c, on, ox / scale, calm ? 0 : now);
   const doom = mode === "play" && !countdown ? fight.doomed() : null; if (doom && doom.t - view < 4) { const [x, y] = on(doom.x, doom.y); c.textAlign = "center"; c.font = '30px "Lilita One", sans-serif'; c.lineWidth = 9; c.strokeText("Save yourself!", x, y - 62); c.fillStyle = "#ffd45e"; c.fillText("Save yourself!", x, y - 62); }
   if (mode === "turn") words(c, "Backwards!", ["It all comes back. Don't touch your past self."], 150, 92);
-  if (mode === "dead") words(c, fight.paradox ? "Paradox!" : ended === "died" ? "You died. Good." : "You survived!", [ended === "died" ? "One more of you is coming." : "All 20 seconds join the army."], 170, 60);
-  if (mode === "won") {
+  if (mode === "dead" && lesson) words(c, lesson.end[0], [lesson.end[1]], 170, 60);
+  else if (mode === "dead") words(c, fight.paradox ? "Paradox!" : ended === "died" ? "You died. Good." : "You survived!", [ended === "died" ? "One more of you is coming." : "All 20 seconds join the army."], 170, 60);
+  if (mode === "won" && lesson) words(c, "You are ready", [`It took ${used} of you. Fewer of you means more stars.`], 150, 72);
+  else if (mode === "won") {
     words(c, i === YOU ? "You beat yourself" : i === LAST ? "Time is dead" : "Smashed!", [used === 1 ? "You did it alone!" : `It took ${used} of you.${record ? " New best!" : ` Best: ${best[i]}.`}`], 122, 84);
     const pop = 1 + Math.max(0, 0.18 - ((clock - 0.5) % 0.35)) * 2 * (starsShown && clock < 0.5 + starsShown * 0.35 ? 1 : 0); stars(c, starsShown, MID, 226, 27 * pop, 72);
     if (starsShown < 3 && clock > 1.6) { c.textAlign = "center"; c.font = '28px "Lilita One", sans-serif'; const s = `${LEVELS[i]!.stars[starsShown === 2 ? 0 : 1]} of you for ${starsShown + 1} stars`; c.strokeText(s, MID, 290); c.fillStyle = "#ffd98a"; c.fillText(s, MID, 290); }

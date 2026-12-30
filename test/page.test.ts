@@ -39,3 +39,9 @@ test("a locked clock ignores taps", () => { fire("pointerdown", touch(2, 335, 56
 test("every life was kept", () => {
   expect(saved["kill-the-clock-lives"]!.split(",").length).toBeGreaterThanOrEqual(JSON.parse(saved["kill-the-clock"]!)[0]);
 });
+test("the lesson can be played and left, and nothing in it is kept", () => {
+  const before = JSON.stringify(saved); el("learn").go(); run(0.2);
+  expect(el("learn").textContent).toBe("Skip lesson"); expect(el("status").textContent).toStartWith("Move."); expect(el("pause").hidden).toBe(false);
+  fire("blur"); el("retry").go(); run(1); expect(el("status").textContent).toStartWith("Move.");
+  el("learn").go(); run(0.2); expect(el("learn").textContent).toBe("How to play"); expect(el("pause").hidden).toBe(true); expect(JSON.stringify(saved)).toBe(before);
+});

@@ -75,7 +75,7 @@ class Score {
     for (let i = 0; i < count; i++) if (i % Math.floor(count / doors) > 2) this.add(from, i / count * TAU, 140, { hold: radius, t1: to, spin, r: 11 });
   }
 }
-function level(name: string, hp: number, stars: [number, number], orbs: [number, number, number, OrbKind][], hands: Omit<Hand, "x" | "y">[], fill: (s: Score) => void, two: Partial<Pick<Level, "x" | "ghost">> = {}): Level {
+export function level(name: string, hp: number, stars: [number, number], orbs: [number, number, number, OrbKind][], hands: Omit<Hand, "x" | "y">[], fill: (s: Score) => void, two: Partial<Pick<Level, "x" | "ghost">> = {}): Level {
   const s = new Score(); fill(s);
   const x = two.x ?? MID, y = MID, rings = new Map<string, { t: number; x: number; y: number; n: number }>();
   for (const b of s.b) if (b.r0 === BOSS_R) { const k = `${b.t0} ${b.ox}`, r = rings.get(k); if (r) r.n++; else rings.set(k, { t: b.t0, x: b.ox, y: b.oy, n: 1 }); }
@@ -179,7 +179,8 @@ export class Fight {
   /** the past self whose bullet you have just taken, until `extend` gives it a future */
   rescue: number | null = null;
   private from = 0; private until = 0; private safe = 0; private spare = false;
-  constructor(readonly index: number, readonly hard = 1) { this.level = tuned(LEVELS[index]!, hard); this.begin(); }
+  /** `own` is a fight that is not one of the clocks: the lesson. */
+  constructor(readonly index: number, readonly hard = 1, own?: Level) { this.level = own ?? tuned(LEVELS[index]!, hard); this.begin(); }
 
   get t() { return this.tick / HZ; }
   get everyone() { return [...this.past, this.me]; }
@@ -190,6 +191,13 @@ export class Fight {
 
   /** Rewind to the start. The run just played joins the army. */
   again() { this.past.push(this.me); this.begin(); }
+  /** Rewind to the start, and let the run just played be forgotten. */
+  retry() { this.begin(); }
+  /** Forgets the first `n` ticks of this life, as if it had begun later. Only for a level with nothing out yet. */
+  skip(n: number) {
+    const m = this.me, s = n / HZ; m.x.splice(0, n); m.y.splice(0, n); this.tick -= n; this.nextShot -= s;
+    m.shots = m.shots.map(q => ({ ...q, t: q.t - s, hit: q.hit - s })).filter(q => q.hit > 0);
+  }
   private begin() {
     // Everyone starts somewhere new around the clock, so the army is easy to see.
     const a = Math.PI / 2 + this.past.length * 2.4;

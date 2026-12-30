@@ -111,6 +111,7 @@ Blood is in early pre-alpha, so newer versions may need changes to this code.
 | Shoot | nothing, it happens by itself |
 | Press Play or Next | click, Space or Enter |
 | Pause | P or Escape |
+| Learn how to play | How to play on the title, or H |
 | Sound on and off | M |
 | Start an open clock from the title | click it, or press its number |
 
@@ -176,6 +177,7 @@ Build before you serve. For testing, add `?weak` to the address to make every cl
 | `src/sim.ts` | the rules of the fight. Everything is a function of time, so past selves replay exactly |
 | `blood/storm.blood`, `src/storm.ts` | the crowd maths in Blood, and the TypeScript copy |
 | `src/main.ts` | the game loop, input and menus |
+| `src/lesson.ts` | how to play: a gentle fight that teaches one thing at a time |
 | `src/draw.ts`, `src/boss.ts` | the flat drawing and the clocks |
 | `src/three/` | the same fight drawn in 3D |
 | `src/act.ts` and the scene files | the scenes: `wall`, `hole`, `cinema`, `mutiny`, `escape`, `arena`, `wreck`, `save`, `home`, `crown` |
