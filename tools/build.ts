@@ -3,8 +3,10 @@ const wasm = Buffer.from(await Bun.file("src/storm.wasm").arrayBuffer()).toStrin
 const font = Buffer.from(await Bun.file("node_modules/@fontsource/lilita-one/files/lilita-one-latin-400-normal.woff2").arrayBuffer()).toString("base64");
 const sounds: Record<string, string> = {};
 for await (const f of new Bun.Glob("*/*.mp3").scan("assets/sound")) sounds[f.replace(/^.*[\\/]|\.mp3$/g, "")] = Buffer.from(await Bun.file(`assets/sound/${f}`).arrayBuffer()).toString("base64");
+const props: Record<string, string> = {};
+for await (const f of new Bun.Glob("*.bin").scan("assets/props")) props[f.slice(0, -4)] = Buffer.from(await Bun.file(`assets/props/${f}`).arrayBuffer()).toString("base64");
 await mkdir("dist", { recursive: true });
-const out = await Bun.build({ entrypoints: ["src/page.ts"], target: "browser", minify: true, define: { STORM_WASM: JSON.stringify(wasm), SOUNDS: JSON.stringify(sounds) } });
+const out = await Bun.build({ entrypoints: ["src/page.ts"], target: "browser", minify: true, define: { STORM_WASM: JSON.stringify(wasm), SOUNDS: JSON.stringify(sounds), PROPS: JSON.stringify(props) } });
 if (!out.success) throw new AggregateError(out.logs, "build failed");
 const js = (await out.outputs[0]!.text()).replaceAll("</script", "<\\/script");
 const html = page.replace("/*FONT*/", () => `@font-face{font-family:"Lilita One";src:url(data:font/woff2;base64,${font}) format("woff2")}`).replace("/*SCRIPT*/", () => js);
