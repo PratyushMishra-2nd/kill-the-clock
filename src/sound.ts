@@ -38,7 +38,7 @@ export function play(step: number, at: number, size: number, key: number) {
   if (size > 7) noise(at, 0.03, 0.07, 11000, band);
   if (step >= 128 && s % 2) noise(at, 0.04, 0.12, 6000, band); // the last bars get nervous
 }
-export function sound(kind: "wake" | "hit" | "tick" | "bell" | "star" | "boom" | "died" | "rewind" | "won" | "pick" | "crack" | "guard" | "scream" | "hush" | "chime" | "slam" | "low", power = 0) {
+export function sound(kind: "wake" | "hit" | "tick" | "bell" | "star" | "boom" | "died" | "rewind" | "won" | "pick" | "crack" | "guard" | "scream" | "hush" | "chime" | "slam" | "low" | "chomp" | "munch", power = 0) {
   if (!ready() || !on) return;
   if (kind === "hit") { if (ctx!.currentTime - lastHit < 0.07) return; lastHit = ctx!.currentTime; tone("square", 420 + power * 380, 240, 0, 0.045, 0.028); }
   if (kind === "tick") tone("square", 1300, 1200, 0, 0.04, 0.05);
@@ -55,5 +55,7 @@ export function sound(kind: "wake" | "hit" | "tick" | "bell" | "star" | "boom" |
   if (kind === "chime") { const n = 48 + [0, 2, 4, 7, 9][power % 5]! + 12 * Math.floor(power / 5); tone("sine", hz(n), hz(n), 0, 0.35, 0.2); tone("sine", hz(n + 24), hz(n + 24), 0, 0.09, 0.09); }
   if (kind === "slam") { noise(0, 0.5, 0.9, 260); tone("sine", 120, 24, 0, 1, 0.55); for (const n of [60, 67, 72, 79]) tone("triangle", hz(n), hz(n), 0.03, 0.9, 0.1); }
   if (kind === "low") { tone("sawtooth", 45, 420, 0, 1.6, 0.12); tone("triangle", 30, 300, 0, 1.6, 0.16); }
+  if (kind === "chomp") { noise(0, 0.12, 0.8, 900); tone("square", 190, 60, 0, 0.13, 0.2); tone("sine", 90, 38, 0.02, 0.2, 0.5); }
+  if (kind === "munch") { noise(0, 0.09, 0.4, 1400); tone("square", 130, 80, 0, 0.07, 0.08); }
   if (kind === "won") { noise(0, 0.5, 0.9, 300); tone("sine", 140, 28, 0, 0.9, 0.5); [60, 64, 67, 72, 76, 79, 84].forEach((n, i) => tone("triangle", hz(n), hz(n), 0.15 + i * 0.09, 0.6, 0.14)); }
 }

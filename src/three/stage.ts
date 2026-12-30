@@ -8,17 +8,19 @@ import { BOSS_R, DROP_TIME, Fight, HZ, LOOP, MID, SHOT_SPEED, SIZE, handAngle, p
 import { SLAM, type Wall } from "../wall.ts";
 import { Army, extra } from "./army.ts";
 import { Clock, YOU } from "./clock.ts";
+import { LEAP, type Bite } from "../bite.ts";
+import { Logo } from "./logo.ts";
 import { HIGH, Many, TAU, V, ease, flat, join, lying, matcap, shine, solid } from "./kit.ts";
 
 const MANY = 9000, PEGS = 120, BEAT = 0.5, CELL = 900;
-export interface Frame { look: Look; dt: number; mode: string; clock: number; wall: Wall | null; crown: Crown | null; crowned: boolean; hover: { x: number; y: number } | null }
+export interface Frame { look: Look; dt: number; mode: string; clock: number; wall: Wall | null; crown: Crown | null; crowned: boolean; bite?: Bite | null; hover: { x: number; y: number } | null }
 
 /** Selves for the title, circling the clock and shooting. They never die. */
 function demo(index: number): Fight {
   const f = new Fight(index);
   for (let i = 0; i < 7; i++) {
     const s: Self = { x: [], y: [], shots: [], died: i !== 6, picks: [], claims: [], shields: [], triple: i % 3 === 2 ? 0 : Infinity };
-    for (let k = 0; k <= LOOP * HZ; k++) { const t = k / HZ, a = i * 2.4 + t * TAU / LOOP * (i % 2 ? 2 : -2) + Math.sin(t * 1.9 + i) * 0.25, r = 215 + i * 17 + Math.sin(t * TAU / 5 + i * 2) * 35; s.x.push(MID + Math.cos(a) * r); s.y.push(MID + Math.sin(a) * r); }
+    for (let k = 0; k <= LOOP * HZ; k++) { const t = k / HZ, a = i * 2.4 + t * TAU / LOOP * (i % 2 ? 2 : -2) + Math.sin(t * 1.9 + i) * 0.25, r = i * 5 + Math.sin(t * TAU / 5 + i * 2) * 14; s.x.push(MID + Math.cos(a) * (376 + r)); s.y.push(MID + Math.sin(a) * (225 + i * 14 + r)); } // wide of the letters
     for (let t = 0.2 + i * 0.03; t < LOOP; t += 0.24) { const k = Math.round(t * HZ), x = s.x[k]!, y = s.y[k]!; s.shots.push({ t, hit: t + (Math.hypot(x - MID, y - MID) - BOSS_R) / SHOT_SPEED, x, y, power: 1, kind: s.triple === 0 ? "triple" : "shot" }); }
     f.past.push(s);
   }
@@ -29,7 +31,7 @@ export class Stage {
   private base = { from: V(0, 1500, 800), to: V(0, 0, 15) }; private from = V(0, 1500, 800); private to = V(0, 0, 15); private wide = 1;
   /** where each piece of the giant was last, and how long ago it burst */
   private last = new Float32Array(MANY * 3); private many = 0; private splash = -1;
-  private set = new THREE.Group(); private built = ""; private clock!: Clock; private ghost: Clock | null = null; private gears: THREE.Object3D[] = []; private coins: THREE.Mesh[] = []; private demo: Fight | null = null; private stand = 0; private crownBig = 1;
+  private logo: Logo | null = null; /** the clock has just eaten the button, and spits the crumbs */ private fed = false; private set = new THREE.Group(); private built = ""; private clock!: Clock; private ghost: Clock | null = null; private gears: THREE.Object3D[] = []; private coins: THREE.Mesh[] = []; private demo: Fight | null = null; private stand = 0; private crownBig = 1;
   private army: Army; private beams: THREE.Group[] = []; private bolts: THREE.LineSegments; private warns: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = []; private glow = new THREE.PointLight("#ffb74a", 0, 1400, 0.6); private sun = new THREE.DirectionalLight("#fff2dc", 1.9);
   private bullets: Many; private struck: Many; private red: Many; private gold: Many; private shots: Many; private rockets: Many; private bits: Many; private strips: Many; private pegs: Many; private trail: Many; private drops: Many; private halos: Many; private tails: Many; private rings: Many; private crowdies: Many; private tiles: Many; private mine: Many; private theirs: Many; private all: Many[];
   private tint = new THREE.Color(); private slow = 0; private sharp = Math.min(devicePixelRatio || 1, 1.5); private size = [1, 1];
@@ -111,10 +113,12 @@ export class Stage {
   }
 
   render(f: Fight, v: Frame) {
-    const { look, dt, mode, clock, wall, crown } = v, title = mode === "title"; this.pace(dt);
+    const { look, dt, mode, clock, wall, crown } = v, title = mode === "title" || mode === "bite"; this.pace(dt);
     this.build(crown ? 6 : f.index, !!crown || (title && v.crowned));
     for (const m of this.all) m.start(); this.army.start(); for (const b of this.beams) b.visible = false; for (const w of this.warns) w.visible = false;
     for (const g of this.gears) g.rotation.y += dt * 0.12 * (look.calm ? 0 : g.userData.turn); this.set.visible = true;
+    if (title && !this.logo && (!document.fonts || document.fonts.check('40px "Lilita One"'))) this.scene.add((this.logo = new Logo()).group);
+    if (this.logo) { this.logo.group.visible = title; if (title) this.logo.update(clock, v.bite ?? null, look.calm); }
     if (crown) this.battle(crown, look, dt);
     else {
       if (title) { if (this.demo?.index !== f.index) this.demo = demo(f.index); f = this.demo; }
@@ -128,15 +132,15 @@ export class Stage {
     for (const r of look.fx?.rings ?? []) if (r.age > 0) { const k = r.age / r.life; this.rings.add(r.x - MID, 5 + k * 12, r.y - MID, r.size * (1 - (1 - k) ** 3), 0, this.tint.set(r.color).multiplyScalar(0.7 * (1 - k))); }
     for (const b of look.fx?.bits ?? []) { const k = b.age / b.life, up = 20 + 4 * k * (1 - k) * (40 + (b.turn * 37) % 1 * 150); if (b.shape === "dot") this.bits.add(b.x - MID, up, b.y - MID, b.size * (1 - k), 0, b.color); else this.strips.add(b.x - MID, up * 1.6, b.y - MID, b.size, b.turn, b.color); }
   }
-  private fight(f: Fight, { look, dt, mode, clock, wall, hover }: Frame, title: boolean) {
+  private fight(f: Fight, { look, dt, mode, clock, wall, hover, bite }: Frame, title: boolean) {
     const l = title ? { ...f.level, x: MID, y: MID } : f.level, t = title ? clock % LOOP : look.t, calm = look.calm, twist = mode === "twist", beat = calm ? 0 : (1 - (t % BEAT) / BEAT) ** 3, still = look.dead && !look.rewinding, gone = !!look.gone, scream = wall?.phase === "scream" && !calm ? Math.sin(Math.min(1, wall.clock / 1.3) * Math.PI) : twist && !calm ? Math.max(0, Math.sin((clock - 3) * 3.4)) * (clock > 3 && clock < 3.92 ? 1 : 0) : 0;
-    this.stand += ((title ? 1 : 0) - this.stand) * (1 - Math.exp(-dt * 7)); if (this.stand < 0.002) this.stand = 0;
+    const p = bite?.pose; this.stand += ((title ? 1 : 0) - this.stand) * (1 - Math.exp(-dt * 7)); if (this.stand < 0.002) this.stand = 0;
     const apart = twist ? ease((clock - 3.2) / 0.9) * 170 : 0, m = f.me, mouse = title && hover ? this.pick(hover.x, hover.y) : null, eyes = mouse ? { x: mouse.x - MID, z: mouse.y - MID } : title ? undefined : { x: m.x[Math.min(m.x.length - 1, Math.round(t * HZ))]! - MID, z: m.y[Math.min(m.y.length - 1, Math.round(t * HZ))]! - MID };
-    this.clock.update(dt, { x: l.x - MID + apart, z: l.y - MID, t: wall ? t + wall.clock * scream : t, hp: title || twist ? 1 : f.hp(t) / l.hp, army: title || twist ? 0 : Math.max(0, f.promise - f.pastDamage(t)) / l.hp, hurt: calm ? 0 : look.hurt, beat, crack: look.crack ?? 0, gone: gone || twist, mend: twist && clock > 1.5 ? (clock - 1.5) / 1.5 : undefined, scream, stand: this.stand, size: 1, eyes });
+    this.clock.update(dt, { x: l.x - MID + apart, z: l.y - MID, t: wall ? t + wall.clock * scream : t, hp: title || twist ? 1 : f.hp(t) / l.hp, army: title || twist ? 0 : Math.max(0, f.promise - f.pastDamage(t)) / l.hp, hurt: calm ? 0 : look.hurt, beat, crack: look.crack ?? 0, gone: gone || twist, mend: twist && clock > 1.5 ? (clock - 1.5) / 1.5 : undefined, scream, stand: p ? this.stand = p.stand : this.stand, size: title ? 1.15 : 1, eyes, ...(p && { z: p.z, up: p.up, size: p.size, maw: p.maw, squash: p.squash, scream: p.shiver * 0.3 }) });
     if (this.ghost) { const g = l.ghost, on = twist ? clock > 3.2 : !title && !!g && t < g.gone && !gone; this.ghost.group.visible = on; if (on) this.ghost.update(dt, { x: twist ? -apart : g!.x - MID, z: 0, t, hp: 0, beat, scream, eyes }); }
     l.orbs.forEach((o, i) => { const c = this.coins[i]!; c.visible = !title && !twist && f.orbThere(i, t); c.position.set(o.x - MID, 20 + Math.sin(t * 4 + i) * 5, o.y - MID); c.rotation.x = 0.35 + Math.sin(t * 3) * 0.15; });
 
-    const shown = title ? f.past.slice(0, 1 + Math.floor(clock / 1.1)) : f.everyone;
+    const shown = bite ? [] : title ? f.past.slice(0, 1 + Math.floor(clock / 1.1)) : f.everyone;
     shown.forEach((s, i) => {
       const me = s === m, color = me ? "#ffffff" : hue(i), k = Math.floor(t * HZ), nudge = me && wall ? look.wall : undefined;
       if (!(me && still)) this.army.add(s, i, t, l, color, me, nudge?.dx, nudge?.dy);
@@ -148,7 +152,12 @@ export class Stage {
         else for (const side of shot.kind === "triple" ? [-10, 0, 10] : [0]) this.shots.add(x - dy / d * side, HIGH + this.stand * far / d * 70, z + dx / d * side, 1, a, color), this.tails.add(x - dy / d * side, HIGH - 3 + this.stand * far / d * 70, z + dx / d * side, 1, a, color);
       }
     });
+    if (title) this.fed = mode === "bite";
     if (title || twist) { this.crowd(null, dt, calm); return; }
+    const ring = l.bullets[0]!.t0; if (t >= ring) this.fed = false;
+    if (this.fed && t > 0.35) { // the crumbs land exactly where the first bullets begin
+      const k = ease((t - 0.35) / (ring - 0.35)); for (const b of l.bullets) { if (b.t0 > ring) break; const [x, y] = place(b, ring); this.bullets.add((x - MID) * k, HIGH + Math.sin(k * Math.PI) * 190, (y - MID) * k, (b.r + 5) * (0.5 + k / 2)); }
+    }
     if (!gone && !wall) {
       for (const b of l.bullets) { if (b.t0 > t) break; if (b.t1 < t) continue; const [x, y] = place(b, t), hit = still && look.killer === b; if (Math.abs(x - MID) > 405 || Math.abs(y - MID) > 405) continue; (hit ? this.struck : this.bullets).add(x - MID, HIGH, y - MID, (b.r + 5) * (hit ? 1.7 : still ? 0.7 : b.r > 12 ? 1 + Math.sin(t * 25) * 0.1 : 1)); }
       l.hands.forEach((h, i) => {
@@ -231,7 +240,8 @@ export class Stage {
   /** The camera. Nearly straight down while you can be hurt; it only goes wild when you cannot. */
   private shoot(f: Fight, look: Look, dt: number, mode: string, clock: number, w: Wall | null) {
     let from = this.base.from.clone(), to = this.base.to.clone(), speed = 5; const s = this.wide, lx = f.level.x - MID, lz = f.level.y - MID;
-    if (mode === "title") { const a = look.calm ? 0 : Math.sin(clock * 0.25) * 0.4; from = V(Math.sin(a) * 1150 * s, 560 * s, Math.cos(a) * 1150 * s); to = V(0, 96, 0); speed = 2.4; }
+    if (mode === "title") { const a = look.calm ? 0 : Math.sin(clock * 0.25) * 0.4; from = V(Math.sin(a) * 1150 * s, 560 * s, Math.cos(a) * 1150 * s); to = V(0, 70, 0); speed = 2.4; }
+    else if (mode === "bite") { if (clock < LEAP) { from = V(0, 330 * s, 1180 * s); to = V(0, 60, 60); speed = 3; } else speed = 5; }
     else if (!look.calm) {
       if (w) {
         const x = w.x - MID, z = w.y - MID, c = w.clock;

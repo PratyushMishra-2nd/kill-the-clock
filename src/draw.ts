@@ -167,10 +167,10 @@ export function title(c: Ctx, best: number[], won: number[], open: number, t: nu
   if (!deep) if (crown) youClock(c, MID, cy, 0.95, 1, t); else boss(c, open, MID, cy, 0.95, 1, t % 20, 0);
   c.save(); c.translate(MID, 134); c.rotate(-0.06); c.textAlign = "center"; c.lineJoin = "round";
   const put = (s: string, x: number, y: number, size: number) => { c.font = `${size}px "Lilita One", sans-serif`; c.strokeStyle = INK; c.lineWidth = size * 0.24; c.strokeText(s, x, y + 8); c.strokeText(s, x, y); c.fillStyle = "#ff5d73"; c.fillText(s, x, y + 8); c.fillStyle = "#fff"; c.fillText(s, x, y); };
-  put("Cl", -132, 66, 150); put("ck", 118, 66, 150); boss(c, 0, -14, 22, 0.56, 1, t % 20, 0); put("Kill the", -150, -62, 58); c.restore();
-  words(c, "", ["Die. Rewind. Fight beside yourself."], 470);
-  c.lineJoin = "round"; const bob = Math.sin(t * 4) * 3; c.fillStyle = INK; c.beginPath(); c.roundRect(MID - 125, 546, 250, 76, 38); c.fill(); c.fillStyle = "#ffd45e"; c.beginPath(); c.roundRect(MID - 119, 552 + bob, 238, 62, 31); c.fill();
-  c.fillStyle = INK; c.font = '40px "Lilita One", sans-serif'; c.fillText("Play", MID, 597 + bob);
+  if (!deep) { put("Cl", -132, 66, 150); put("ck", 118, 66, 150); boss(c, 0, -14, 22, 0.56, 1, t % 20, 0); put("Kill the", -150, -62, 58); } else put("Kill the", 0, 22, 92); c.restore(); // in 3D the big word stands on the floor
+  words(c, "", ["Die. Rewind. Fight beside yourself."], deep ? 590 : 470);
+  if (!deep) { c.lineJoin = "round"; const bob = Math.sin(t * 4) * 3; c.fillStyle = INK; c.beginPath(); c.roundRect(MID - 125, 546, 250, 76, 38); c.fill(); c.fillStyle = "#ffd45e"; c.beginPath(); c.roundRect(MID - 119, 552 + bob, 238, 62, 31); c.fill();
+  c.fillStyle = INK; c.font = '40px "Lilita One", sans-serif'; c.fillText("Play", MID, 597 + bob); }
   for (let i = 0; i < best.length; i++) {
     const locked = i > open, x = pickX(i, best.length); boss(c, i, x, PICK_Y, i === open ? 0.46 : 0.4, 1, 0, 0, { locked });
     if (best[i]) stars(c, won[i]!, x, PICK_Y + 66, 13, 30);
