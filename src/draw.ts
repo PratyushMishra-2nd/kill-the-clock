@@ -35,13 +35,14 @@ export const hatOf = (s: Self, i: number) => s.died ? i % 5 : 9;
 
 function hero(c: Ctx, s: Self, i: number, t: number, me: boolean, at: { x: number; y: number }) {
   const now = t * HZ, k = Math.floor(now), last = s.x.length - 1;
+  if ((s.born ?? 0) > t) return;
   if (now > last + 0.01) { // a small burst where this self died
     const age = (k - last) / HZ;
     if (s.died && age < 0.4) { c.strokeStyle = hue(i); c.lineWidth = 5 * (1 - age / 0.4); c.beginPath(); c.arc(s.x[last]!, s.y[last]!, 10 + age * 110, 0, 7); c.stroke(); }
     return;
   }
   const next = Math.min(last, k + 1), part = now - k, x = s.x[k]! + (s.x[next]! - s.x[k]!) * part, y = s.y[k]! + (s.y[next]! - s.y[k]!) * part, a = Math.atan2(at.y - y, at.x - x), color = me ? "#fff" : hue(i);
-  for (let j = 1; j < 6; j++) { const q = k - j * 3; if (q < 0) break; c.globalAlpha = 0.3 - j * 0.05; circle(c, s.x[q]!, s.y[q]!, 12 - j * 1.6, color); }
+  for (let j = 1; j < 6; j++) { const q = k + (s.back ? j : -j) * 3; if (q < 0 || q > last) break; c.globalAlpha = 0.3 - j * 0.05; circle(c, s.x[q]!, s.y[q]!, 12 - j * 1.6, color); }
   c.globalAlpha = 1;
   c.save(); c.translate(x, y); c.scale(ME_R / 14, ME_R / 14); c.rotate(a);
   if (me) { c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 25, 0, 7); c.stroke(); }
@@ -99,7 +100,7 @@ export function draw(c: Ctx, f: Fight, s: Scene) {
     for (const shot of self.shots) {
       if (shot.t > t) break;
       if (shot.hit < t) continue;
-      const dx = l.x - shot.x, dy = l.y - shot.y, d = Math.hypot(dx, dy) || 1, k = (t - shot.t) * SHOT_SPEED / d, x = shot.x + dx * k, y = shot.y + dy * k;
+      const dx = l.x - shot.x, dy = l.y - shot.y, d = Math.hypot(dx, dy) || 1, k = (shot.back ? shot.hit - t : t - shot.t) * SHOT_SPEED / d, x = shot.x + dx * k, y = shot.y + dy * k;
       if (shot.kind === "rocket" || shot.kind === "drop") { const z = shot.kind === "drop" ? 0.7 : 1; circle(c, x - dx / d * 22 * z, y - dy / d * 22 * z, 9 * z, "#ff9d2e"); circle(c, x - dx / d * 11 * z, y - dy / d * 11 * z, 12 * z, "#ffd45e"); circle(c, x, y, 14 * z, "#fff"); }
       else { c.strokeStyle = color; c.lineWidth = 6; c.lineCap = "round"; c.beginPath(); for (const side of shot.kind === "triple" ? [-10, 0, 10] : [0]) { const sx = x - dy / d * side, sy = y + dx / d * side; c.moveTo(sx, sy); c.lineTo(sx - dx / d * 10, sy - dy / d * 10); } c.stroke(); }
     }

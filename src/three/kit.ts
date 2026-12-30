@@ -51,6 +51,11 @@ export class Many {
     if (this.n >= this.mesh.instanceMatrix.count) return; const m = this.m, k = this.n * 16, co = turn ? Math.cos(turn) * s : s, si = turn ? Math.sin(turn) * s : 0;
     m[k] = co; m[k + 1] = 0; m[k + 2] = -si; m[k + 4] = 0; m[k + 5] = tall; m[k + 6] = 0; m[k + 8] = si; m[k + 9] = 0; m[k + 10] = co; m[k + 12] = x; m[k + 13] = y; m[k + 14] = z; m[k + 15] = 1; this.tint(color);
   }
+  /** Like `add`, but tipped over by `lean` as well: for loose pieces. */
+  tumble(x: number, y: number, z: number, s: number, turn: number, lean: number, color?: string | THREE.Color) {
+    if (this.n >= this.mesh.instanceMatrix.count) return; const m = this.m, k = this.n * 16, a = Math.cos(turn), b = Math.sin(turn), c = Math.cos(lean), d = Math.sin(lean);
+    m[k] = a * s; m[k + 1] = 0; m[k + 2] = -b * s; m[k + 4] = b * d * s; m[k + 5] = c * s; m[k + 6] = a * d * s; m[k + 8] = b * c * s; m[k + 9] = -d * s; m[k + 10] = a * c * s; m[k + 12] = x; m[k + 13] = y; m[k + 14] = z; m[k + 15] = 1; this.tint(color);
+  }
   put(o: THREE.Object3D, color?: string) { if (this.n >= this.mesh.instanceMatrix.count) return; o.updateMatrix(); o.matrix.toArray(this.m, this.n * 16); this.tint(color); }
   done() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; if (this.tinted) this.mesh.instanceColor!.needsUpdate = true; }
 }

@@ -29,10 +29,20 @@ function noise(at: number, length: number, volume: number, pitch: number, to2: G
   n.connect(f).connect(g).connect(to2); n.start(t); n.stop(t + length);
 }
 const CHORDS = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
+/** Plays one sixteenth backwards: every note swells up and stops dead. */
+export function yalp(step: number, key: number) {
+  if (!settings.sound || !ready() || ctx!.state !== "running") return;
+  const s = step % 16, chord = CHORDS[Math.floor(step / 16) % 4]!.map(n => n + [0, 2, -2, 3, -4, 1, -1, 0][key]!), t = ctx!.currentTime;
+  const swell = (type: OscillatorType, f: number, length: number, v: number) => { const o = ctx!.createOscillator(), g = ctx!.createGain(); o.type = type; o.frequency.setValueAtTime(f * 0.97, t); o.frequency.linearRampToValueAtTime(f * 1.02, t + length); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + length); o.connect(g).connect(band); o.start(t); o.stop(t + length); };
+  if (s % 4 === 3) swell("sine", 62, 0.13, 0.5);
+  if ([15, 12, 9, 7, 4, 1].includes(s)) swell("sawtooth", hz(chord[0]! - 24), 0.12, 0.1);
+  if (s % 2) swell("triangle", hz(chord[step % 3]! + 12), 0.12, 0.09);
+  if (s % 8 === 7) for (const n of chord) swell("triangle", hz(n), 0.8, 0.05);
+}
 /** Plays one sixteenth, `at` seconds from now, for an army of `size`, in the key of clock `key`. */
 export function play(step: number, at: number, size: number, key: number) {
   if (!settings.sound || !ready() || ctx!.state !== "running") return; // or notes pile up and all play at once
-  const s = step % 16, chord = CHORDS[Math.floor(step / 16) % 4]!.map(n => n + [0, 2, -2, 3, -4, 1, -1][key]!), root = chord[0]! - 24;
+  const s = step % 16, chord = CHORDS[Math.floor(step / 16) % 4]!.map(n => n + [0, 2, -2, 3, -4, 1, -1, 0][key]!), root = chord[0]! - 24;
   if (s % 4 === 0) tone("sine", 150, 42, at, 0.2, 0.4, band);
   if (s % 4 === 2) noise(at, 0.05, 0.13, 9000, band);
   if (size > 1 && [0, 3, 6, 8, 11, 14].includes(s)) tone("sawtooth", hz(root), hz(root), at, 0.17, 0.11, band);
@@ -43,7 +53,7 @@ export function play(step: number, at: number, size: number, key: number) {
   if (size > 7) noise(at, 0.03, 0.07, 11000, band);
   if (step >= 128 && s % 2) noise(at, 0.04, 0.12, 6000, band); // the last bars get nervous
 }
-export function sound(kind: "wake" | "hit" | "tick" | "bell" | "star" | "boom" | "died" | "rewind" | "won" | "pick" | "crack" | "guard" | "scream" | "hush" | "chime" | "slam" | "low" | "chomp" | "munch" | "smash" | "gather" | "whoosh" | "impact", power = 0) {
+export function sound(kind: "wake" | "hit" | "tick" | "bell" | "star" | "boom" | "died" | "rewind" | "won" | "pick" | "crack" | "guard" | "scream" | "hush" | "chime" | "slam" | "low" | "chomp" | "munch" | "smash" | "gather" | "whoosh" | "impact" | "heart" | "suck" | "wrench" | "paradox", power = 0) {
   if (!ready() || !settings.sound) return;
   if (kind === "hit") { if (ctx!.currentTime - lastHit < 0.07) return; lastHit = ctx!.currentTime; tone("square", 420 + power * 380, 240, 0, 0.045, 0.028); }
   if (kind === "tick") tone("square", 1300, 1200, 0, 0.04, 0.05);
@@ -62,6 +72,10 @@ export function sound(kind: "wake" | "hit" | "tick" | "bell" | "star" | "boom" |
   if (kind === "low") { tone("sawtooth", 45, 420, 0, 1.6, 0.12); tone("triangle", 30, 300, 0, 1.6, 0.16); }
   if (kind === "chomp") { noise(0, 0.12, 0.8, 900); tone("square", 190, 60, 0, 0.13, 0.2); tone("sine", 90, 38, 0.02, 0.2, 0.5); }
   if (kind === "smash") { const now = ctx!.currentTime; if (now - lastHit < 0.045) return; lastHit = now; const n = 60 + Math.floor(power * 44); tone("triangle", hz(n), hz(n + 12), 0, 0.09, 0.13); noise(0, 0.05, 0.22, 2600 + power * 6000); }
+  if (kind === "heart") { tone("sine", 72 + power * 30, 38, 0, 0.16, 0.6); tone("sine", 60 + power * 30, 34, 0.14, 0.18, 0.45); }
+  if (kind === "suck") { tone("sawtooth", 70, 1700, 0, power, 0.05); tone("triangle", 40, 1300, 0, power, 0.12); for (let i = 0; i < 24; i++) tone("sine", hz(90 - i), hz(96 - i), power * (1 - (1 - i / 24) ** 2), 0.1, 0.05); }
+  if (kind === "wrench") { for (let i = 0; i < 9; i++) noise(i * 0.085, 0.05, 0.5, 2600 - i * 180); tone("sawtooth", 420, 48, 0, 1.1, 0.16); tone("triangle", 600, 60, 0.1, 1, 0.16); }
+  if (kind === "paradox") { tone("sine", 1800, 40, 0, 0.9, 0.4); tone("sine", 40, 1800, 0, 0.5, 0.12); noise(0, 0.5, 0.8, 500); }
   if (kind === "gather") { tone("sawtooth", 60, 900, 0, 0.95, 0.1); tone("sine", 110, 1500, 0, 0.95, 0.12); }
   if (kind === "whoosh") { noise(0, 0.42, 0.7, 900); tone("sine", 900, 90, 0, 0.42, 0.2); }
   if (kind === "impact") { noise(0, 0.9, 1, 180); noise(0, 0.35, 0.9, 1200); tone("sine", 150, 20, 0, 1.6, 0.8); tone("square", 70, 24, 0, 0.6, 0.18); for (const n of [48, 60, 67, 72, 79]) tone("triangle", hz(n), hz(n), 0.13, 1.1, 0.09); }

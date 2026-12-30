@@ -1,42 +1,15 @@
 // The crowd engine. `blood/storm.blood` is the fast copy, compiled to WebAssembly; the functions here are
 // the same sums in TypeScript, used until it loads or if it cannot. A test keeps the two identical.
 declare const STORM_WASM: string; // filled in by tools/build.ts
-type Data = Float32Array | Uint32Array | Uint8Array;
-const f = Math.fround, NONE = 0xffffffff, NEVER = 1e6;
+type Data = Float32Array | Uint8Array;
+const f = Math.fround;
 
-function chance(a: number, b: number, seed: number) {
-  let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(seed, 83492791);
-  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
-  return (h >>> 16) / 65536;
-}
-const cell = (v: number, size: number, cols: number) => v <= 0 ? 0 : Math.min(cols - 1, Math.floor(f(v / size)));
+/** The floor for `pile`: this many squares each way. */
+export const SQUARES = 54;
+function square(x: number, z: number) { const part = (v: number) => { const a = f(f(v + 416) / 16); return a < 1 ? 1 : a > 52 ? 52 : Math.floor(a); }; return part(z) * SQUARES + part(x); }
 const near = (dx: number, dy: number) => f(f(dx * dx) + f(dy * dy));
 
 export const plain = {
-  /** Spreads a hit from `start` through neighbours within `reach`. `hit` gets times, `from` who lit whom. */
-  chain(xy: Float32Array, hit: Float32Array, from: Uint32Array, start: number, reach: number, seed: number): number {
-    reach = f(reach);
-    const n = xy.length / 2, cols = Math.floor(f(800 / reach)) + 1, head = new Uint32Array(cols * cols).fill(NONE), next = new Uint32Array(n);
-    hit.fill(NEVER); from.fill(NONE);
-    for (let i = 0; i < n; i++) { const c = cell(xy[i * 2 + 1]!, reach, cols) * cols + cell(xy[i * 2]!, reach, cols); next[i] = head[c]!; head[c] = i; }
-    if (start >= n) return 0;
-    const queue = new Uint32Array(n + 1), waiting = new Uint8Array(n), far = f(reach * reach);
-    let first = 0, last = 1; queue[0] = start; hit[start] = 0;
-    while (first !== last) {
-      const i = queue[first]!; first = first === n ? 0 : first + 1; waiting[i] = 0;
-      const x = xy[i * 2]!, y = xy[i * 2 + 1]!, cx = cell(x, reach, cols), cy = cell(y, reach, cols);
-      for (let gy = Math.max(0, cy - 1); gy < Math.min(cols, cy + 2); gy++) for (let gx = Math.max(0, cx - 1); gx < Math.min(cols, cx + 2); gx++)
-        for (let j = head[gy * cols + gx]!; j !== NONE; j = next[j]!) {
-          if (near(f(xy[j * 2]! - x), f(xy[j * 2 + 1]! - y)) > far) continue;
-          const r = chance(i, j, seed), t = f(hit[i]! + f(f(0.02) + f(f(r * r) * f(0.09))));
-          if (t >= hit[j]!) continue;
-          hit[j] = t; from[j] = i;
-          if (!waiting[j]) { waiting[j] = 1; queue[last] = j; last = last === n ? 0 : last + 1; }
-        }
-    }
-    let reached = 0; for (const t of hit) if (t < NEVER) reached++;
-    return reached;
-  },
   /** Pulls each piece (x, y, vx, vy) on a spring towards its own point in a shape. */
   swarm(p: Float32Array, shape: Float32Array, ox: number, oy: number, size: number, pull: number, drag: number, dt: number): number {
     ox = f(ox); oy = f(oy); size = f(size); pull = f(pull); drag = f(drag); dt = f(dt);
@@ -67,6 +40,35 @@ export const plain = {
     }
     return fell;
   },
+  /** Drops pieces (x, y up, z, vx, vy, vz) on the floor, where they bounce, pile up and slide off steep heaps. You plough through them. */
+  pile(p: Float32Array, heap: Float32Array, rank: Float32Array, px: number, pz: number, plough: number, dt: number): number {
+    px = f(px); pz = f(pz); plough = f(plough); dt = f(dt); heap.fill(0); let still = 0; const fall = f(1100 * dt), slow = f(0.86), wide = f(plough * plough);
+    for (let i = 0, k = 0; k < p.length; i++, k += 6) { const c = square(p[k]!, p[k + 2]!); rank[i] = heap[c]!; heap[c] = heap[c]! + 1; }
+    for (let i = 0, k = 0; k < p.length; i++, k += 6) {
+      const x = p[k]!, z = p[k + 2]!; let y = p[k + 1]!, vx = p[k + 3]!, vy = f(p[k + 4]! - fall), vz = p[k + 5]!;
+      const ground = x > -404 && x < 404 && z > -404 && z < 404 ? f(5 + f(Math.min(40, rank[i]!) * f(1.6))) : -9000;
+      if (f(y + f(vy * dt)) <= ground) {
+        vy = vy < -160 ? f(-vy * f(0.36)) : 0; y = ground; vx = f(vx * slow); vz = f(vz * slow); const c = square(x, z), own = f(rank[i]! - 5);
+        if (own > heap[c - 1]!) vx = f(vx - 26); if (own > heap[c + 1]!) vx = f(vx + 26); if (own > heap[c - SQUARES]!) vz = f(vz - 26); if (own > heap[c + SQUARES]!) vz = f(vz + 26);
+        if (vy === 0) still++;
+      }
+      const dx = f(x - px), dz = f(z - pz);
+      if (near(dx, dz) < wide && y < 70) { vx = f(vx + f(dx * 7)); vz = f(vz + f(dz * 7)); if (vy < 90) vy = f(vy + 110); }
+      p[k] = f(x + f(vx * dt)); p[k + 1] = f(y + f(vy * dt)); p[k + 2] = f(z + f(vz * dt)); p[k + 3] = vx; p[k + 4] = vy; p[k + 5] = vz;
+    }
+    return still;
+  },
+  /** Pulls bodies (x, y, vx, vy) into a hole while they swirl around it. One that is eaten gets x = -9999. */
+  hole(p: Float32Array, hx: number, hy: number, pull: number, spin: number, drag: number, eat: number, dt: number): number {
+    hx = f(hx); hy = f(hy); pull = f(pull); spin = f(spin); drag = f(drag); dt = f(dt); let gone = 0; const wide = f(f(eat) * f(eat));
+    for (let k = 0; k < p.length; k += 4) {
+      if (p[k]! < -9000) { gone++; continue; }
+      const dx = f(hx - p[k]!), dy = f(hy - p[k + 1]!), d2 = near(dx, dy); if (d2 < wide) { p[k] = -9999; gone++; continue; }
+      const g = f(f(pull / f(d2 + 2500)) * dt), vx = f(f(p[k + 2]! + f(f(dx - f(dy * spin)) * g)) * drag), vy = f(f(p[k + 3]! + f(f(dy + f(dx * spin)) * g)) * drag);
+      p[k + 2] = vx; p[k + 3] = vy; p[k] = f(p[k]! + f(vx * dt)); p[k + 1] = f(p[k + 1]! + f(vy * dt));
+    }
+    return gone;
+  },
 };
 export type Storm = typeof plain;
 
@@ -84,7 +86,7 @@ export async function load(bytes: ArrayBuffer | Uint8Array<ArrayBuffer>): Promis
     data.forEach((d, i) => bytesOf(d).set(new Uint8Array(x.memory.buffer, spots[i]!.at, d.byteLength)));
     return out;
   };
-  return { chain: (...a) => run("chain", ...a), swarm: (...a) => run("swarm", ...a), crowd: (...a) => run("crowd", ...a), strike: (...a) => run("strike", ...a) };
+  return { pile: (...a) => run("pile", ...a), hole: (...a) => run("hole", ...a), swarm: (...a) => run("swarm", ...a), crowd: (...a) => run("crowd", ...a), strike: (...a) => run("strike", ...a) };
 }
 let fast: Storm | null = null;
 if (typeof STORM_WASM === "string") load(Uint8Array.from(atob(STORM_WASM), c => c.charCodeAt(0))).then(s => { fast = s; }, () => { /* the plain copy does the same work */ });
@@ -93,4 +95,4 @@ const pick = <K extends keyof Storm>(k: K): Storm[K] => ((...a: any[]) => {
   if (fast) try { return (fast[k] as any)(...a); } catch { fast = null; }
   return (plain[k] as any)(...a);
 }) as Storm[K];
-export const storm: Storm = { chain: pick("chain"), swarm: pick("swarm"), crowd: pick("crowd"), strike: pick("strike") };
+export const storm: Storm = { pile: pick("pile"), hole: pick("hole"), swarm: pick("swarm"), crowd: pick("crowd"), strike: pick("strike") };

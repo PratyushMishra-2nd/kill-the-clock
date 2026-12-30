@@ -5,6 +5,8 @@ export const BOSS_R = 78, SPEED = 430, SHOT_SPEED = 900, SAFE = 1, ORB_R = 36, N
 export const ME_R = 12, HAND_R = 9;
 /** A fallen past self leaves a small rocket for this long. Only the newest few do. */
 export const DROP_TIME = 5, DROPS = 3;
+/** Sir Tock turns time round when half his health is gone, for this long. */
+export const TURNER = 3, TURN = 6;
 /** Below this share of health a clock fills the arena with bullets, once per fight. An ordinary answer costs it STORM of its health. */
 export const BRINK = 0.4, STORM = 0.22;
 
@@ -17,7 +19,7 @@ export interface Orb { t0: number; x: number; y: number; kind: OrbKind }
 /** `stars` is the most selves allowed for three and for two stars; `volleys` is when rings fire, so the rim can warn. */
 /** `x`, `y` is the clock you shoot. `ghost` is one you cannot hurt, there until `gone`. */
 export interface Level { name: string; hp: number; x: number; y: number; ghost?: { x: number; y: number; gone: number }; stars: [number, number]; volleys: { t: number; x: number; y: number }[]; bullets: Bullet[]; hands: Hand[]; orbs: Orb[] }
-export interface Shot { t: number; hit: number; x: number; y: number; power: number; kind: "shot" | "triple" | "rocket" | "drop" | "storm" }
+export interface Shot { t: number; hit: number; x: number; y: number; power: number; kind: "shot" | "triple" | "rocket" | "drop" | "storm"; /** fired while time ran backwards: it flies from the clock into the gun */ back?: boolean }
 export interface Self {
   x: number[]; y: number[]; shots: Shot[]; died: boolean;
   picks: { orb: number; t: number }[];
@@ -26,6 +28,10 @@ export interface Self {
   /** each shield: when it went up, and when it broke */
   shields: { up: number; broke: number }[];
   triple: number;
+  /** Not there before this moment of the loop. Set for the selves that The Turn makes. */
+  born?: number;
+  /** walks its path from the end to the start */
+  back?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -134,10 +140,23 @@ export class Fight {
   /** all the damage past selves will do if you last the whole loop */
   promise = 0;
   private nextShot = 0;
+  /** 1 while time runs forwards, -1 while it runs backwards */
+  dir: 1 | -1 = 1;
+  /** true once the clock has turned time round */
+  turned = false;
+  /** selves that The Turn made, which did not cost a life */
+  extra = 0;
+  /** you walked into yourself */
+  paradox = false;
+  private from = 0; private until = 0; private safe = 0; private spare = false;
   constructor(readonly index: number, readonly hard = 1) { this.level = tuned(LEVELS[index]!, hard); this.begin(); }
 
   get t() { return this.tick / HZ; }
   get everyone() { return [...this.past, this.me]; }
+  /** How many lives you have used, this one included. */
+  get lives() { return this.past.length + 1 - this.extra; }
+  /** Where you are now. */
+  get here(): [number, number] { const { x, y } = this.me, k = this.dir > 0 ? x.length - 1 : this.tick; return [x[k]!, y[k]!]; }
 
   /** Rewind to the start. The run just played joins the army. */
   again() { this.past.push(this.me); this.begin(); }
@@ -146,7 +165,7 @@ export class Fight {
     const a = Math.PI / 2 + this.past.length * 2.4;
     this.me = { x: [MID + Math.cos(a) * 310], y: [MID + Math.sin(a) * 310], shots: [], died: false, picks: [], claims: [], shields: [], triple: Infinity };
     this.promise = this.pastDamage(LOOP);
-    this.tick = 0; this.nextShot = 0.3;
+    this.tick = 0; this.nextShot = 0.3; this.dir = 1; this.paradox = false;
   }
 
   private sum(list: Self[], t: number) {
@@ -173,7 +192,7 @@ export class Fight {
   }
 
   /** The clock is about to throw everything it has. Time should stop until `throw`. */
-  get brink() { return !this.stormed && !this.won && !this.me.died && this.t > SAFE && this.tick < TICKS && this.hp() <= this.level.hp * BRINK; }
+  get brink() { return this.dir > 0 && !this.stormed && !this.won && !this.me.died && this.t > SAFE && this.tick < TICKS && this.hp() <= this.level.hp * (this.index === TURNER ? BRINK / 2 : BRINK); }
   /** Everything you smashed lands on the clock and takes `part` of its health. The hit is yours, so it happens again in every loop. */
   throw(part = STORM) {
     const t = this.t, m = this.me; this.stormed = true;
@@ -181,15 +200,48 @@ export class Fight {
     if (!m.shields.some(s => s.broke === Infinity)) m.shields.push({ up: t, broke: t }); // a moment to find your feet
   }
 
-  /** One tick towards (dx, dy), a vector of length 0 to 1. */
-  step(dx: number, dy: number): "on" | "died" | "time" | "won" {
-    const m = this.me, n = Math.hypot(dx, dy), k = n > 1 ? 1 / n : 1, d = SPEED / HZ;
-    let x = Math.min(SIZE - 14, Math.max(14, m.x.at(-1)! + dx * k * d)), y = Math.min(SIZE - 14, Math.max(14, m.y.at(-1)! + dy * k * d));
+  /** Sir Tock is about to wrench his hands round. */
+  get turning() { return this.index === TURNER && this.dir > 0 && !this.turned && !this.won && !this.me.died && this.t > 5 && this.tick < TICKS && this.hp() <= this.level.hp / 2; }
+  /** Time runs backwards. The self you were stays in the past, and you go back through everything it did. */
+  turn() {
+    const was = this.me, [x, y] = this.here; this.turned = true; this.dir = -1; this.from = this.tick; this.until = Math.max(90, this.tick - TURN * HZ);
+    this.spare = was.shields.some(s => s.broke === Infinity); for (const s of was.shields) if (s.broke === Infinity) s.broke = this.t;
+    this.past.push(was); this.extra++; this.safe = this.t - 0.7; this.nextShot = this.t - 0.1;
+    this.me = { x: Array(this.tick + 1).fill(x), y: Array(this.tick + 1).fill(y), shots: [], died: false, picks: [], claims: [], shields: [], triple: was.triple <= this.t ? 0 : Infinity, back: true };
+  }
+  /** The self that went backwards is complete, so that it can be replayed forwards. */
+  private settle() { const m = this.me; m.born = this.t; m.shots.sort((a, b) => a.t - b.t); }
+  private stepBack(dx: number, dy: number): "on" | "died" {
+    const m = this.me, [x, y] = this.walk(this.here, dx, dy); this.tick--; const t = this.t; for (let k = this.tick; k >= 0 && k > this.tick - 2; k--) { m.x[k] = x; m.y[k] = y; }
+    const l = this.level, far = Math.max(0, Math.hypot(x - l.x, y - l.y) - BOSS_R);
+    if (t <= this.nextShot) { const triple = m.triple === 0; m.shots.push({ t: Math.max(0, t - far / SHOT_SPEED), hit: t, x, y, power: triple ? 3 : 1, kind: triple ? "triple" : "shot", back: true }); this.nextShot = t - 0.08 - Math.min(1, far / 320) * 0.17; }
+    const old = this.past.at(-1)!, met = this.from - this.tick > 0.9 * HZ && Math.hypot(old.x[this.tick]! - x, old.y[this.tick]! - y) < ME_R * 2;
+    if (met || (t < this.safe && lethal(l, x, y, t))) {
+      if (!met && this.spare) { this.spare = false; this.safe = t - GRACE; }
+      else { this.paradox = met; m.died = true; this.settle(); return "died"; }
+    }
+    if (this.tick <= this.until) { // forwards again: one life has become three
+      this.settle(); this.past.push(m); this.extra++; this.dir = 1; this.promise = this.pastDamage(LOOP); this.nextShot = t + 0.2;
+      this.me = { x: Array(this.tick + 1).fill(x), y: Array(this.tick + 1).fill(y), shots: [], died: false, picks: [], claims: [], shields: [{ up: t, broke: t }, ...(this.spare ? [{ up: t, broke: Infinity }] : [])], triple: m.triple, born: t };
+    }
+    return "on";
+  }
+  /** Where a step takes you: not out of the arena, and not into a clock. */
+  private walk([px, py]: [number, number], dx: number, dy: number): [number, number] {
+    const n = Math.hypot(dx, dy), k = n > 1 ? 1 / n : 1, d = SPEED / HZ;
+    let x = Math.min(SIZE - 14, Math.max(14, px + dx * k * d)), y = Math.min(SIZE - 14, Math.max(14, py + dy * k * d));
     const l = this.level;
     for (const o of l.ghost && this.t < l.ghost.gone ? [l, l.ghost] : [l]) {
       const away = Math.hypot(x - o.x, y - o.y); if (away >= NEAR) continue;
       const s = NEAR / (away || 1); x = o.x + (x - o.x) * s; y = away ? o.y + (y - o.y) * s : o.y + NEAR;
     }
+    return [x, y];
+  }
+
+  /** One tick towards (dx, dy), a vector of length 0 to 1. */
+  step(dx: number, dy: number): "on" | "died" | "time" | "won" {
+    if (this.dir < 0) return this.stepBack(dx, dy);
+    const m = this.me, l = this.level, [x, y] = this.walk(this.here, dx, dy);
     m.x.push(x); m.y.push(y); this.tick++;
     const t = this.t, far = Math.max(0, Math.hypot(x - l.x, y - l.y) - BOSS_R), hit = t + far / SHOT_SPEED;
     this.level.orbs.forEach((o, i) => {

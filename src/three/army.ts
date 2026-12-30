@@ -30,7 +30,7 @@ export class Army {
   start() { for (const m of this.all) m.start(); this.halo.visible = false; }
   done() { for (const m of this.all) m.done(); }
   add(s: Self, i: number, t: number, at: { x: number; y: number }, color: string, me = false, dx = 0, dy = 0) {
-    const now = t * HZ, k = Math.floor(now), last = s.x.length - 1; if (now > last + 0.01) return;
+    const now = t * HZ, k = Math.floor(now), last = s.x.length - 1; if (now > last + 0.01 || (s.born ?? 0) > t) return;
     const n = Math.min(last, k + 1), q = now - k, x = s.x[k]! + (s.x[n]! - s.x[k]!) * q + dx, y = s.y[k]! + (s.y[n]! - s.y[k]!) * q + dy, lean = (d: number[]) => Math.max(-0.4, Math.min(0.4, (d[n]! - d[Math.max(0, n - 4)]!) * 0.014)), o = this.o;
     o.scale.setScalar(FIT); o.position.set(x - MID, HIGH + Math.abs(Math.sin(t * 11 + i)) * 2, y - MID); o.rotation.set(lean(s.y), 0, -lean(s.x)); this.bodies.put(o, color);
     if (me) { this.halo.visible = true; this.halo.position.set(x - MID, 5, y - MID); }
