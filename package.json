@@ -5,7 +5,8 @@
   "scripts": {
     "test": "bun test",
     "check": "tsc --noEmit",
-    "build": "bun tools/build.ts"
+    "build": "bun tools/build.ts",
+    "bench": "bun build tools/bench.ts --target=node --outfile=dist/bench.mjs && node dist/bench.mjs"
   },
   "devDependencies": {
     "@fontsource/lilita-one": "^6.0.0",
