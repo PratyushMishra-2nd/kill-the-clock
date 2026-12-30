@@ -1,5 +1,6 @@
 import type { Act } from "./act.ts";
 import { Bite } from "./bite.ts";
+import { Cinema } from "./cinema.ts";
 import { Crown, ZOOM } from "./crown.ts";
 import { PICK_Y, draw, hue, pickX, stars, title, words, type Ctx, type Scene } from "./draw.ts";
 import { INK, LOOKS, boss } from "./boss.ts";
@@ -199,6 +200,7 @@ function slam() { const { x, y } = fight.level; for (let i = 0; i < 3; i++) fx.r
 function scene(): Act | null {
   if (!stage) return null; const i = fight.index, name = LEVELS[i]!.name, again = seen.has(name);
   if (i === 1) act = new Hole(fight, fx, bump);
+  else if (i === 2) act = new Cinema(fight, fx, bump);
   else if (i === 4 && fight.past.length > 1) act = new Mutiny(fight, fx, bump, again); else return null;
   seen.add(name); return act;
 }

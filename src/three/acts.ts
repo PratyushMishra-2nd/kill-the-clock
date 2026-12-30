@@ -6,6 +6,7 @@ import { hue, type Scene as Look } from "../draw.ts";
 import { MID } from "../sim.ts";
 import { BODIES, FEED, Hole, OUT } from "../hole.ts";
 import { GILD, Save } from "../save.ts";
+import { BURN, Cinema, DOTS, HOT, PITCH, SIDE, SWALLOW } from "../cinema.ts";
 import { Escape } from "../escape.ts";
 import { ALL, BODY, FIST, GIANT, HAND, Mutiny } from "../mutiny.ts";
 import { dice } from "../wall.ts";
@@ -31,6 +32,10 @@ export function direct(s: Stage, a: Act, look: Look): Direction {
     if (a.phase === "dot") return { from: V(X * 1.1, 250 * w, Z + 460 * w), to: V(X, 90, Z), speed: 2.2, pose, bare };
     return { from: V(X * -0.5, 520 * w, 900 * w), to: V(0, 40, 0), speed: 4, pose, bare };
   }
+  if (a instanceof Cinema) { // he sits behind the screen
+    const c = a.clock, away = a.phase === "gather" ? ease((c - 0.2) / 0.9) : a.phase === "swallow" ? 1 - ease((c - SWALLOW + 0.35) / 0.35) : 1, eat = a.phase === "swallow" ? ease(c * 4) * (1 - ease((c - SWALLOW + 0.3) / 0.15)) : 0;
+    return { from: V(0, 1560 * w, 520 * w), to: V(0, 0, -50), speed: 3.5, bare: true, pose: { x: 0, z: -505 * away, up: Math.sin(away * Math.PI) * 130, maw: eat, squash: eat * Math.sin(c * 30) * 0.09, scream: eat * 0.3, hp: 0.4 } };
+  }
   if (a instanceof Save) {
     if (a.phase === "catch") return { from: V((a.x - MID) * 0.8, 420 * w, (a.y - MID) * 0.8 + 380 * w), to: V((a.x - MID) * 0.9, 10, (a.y - MID) * 0.9), speed: 6 };
     return { from: V(0, 1050 * w, 1000 * w), to: V(0, 0, 20), speed: 3.5 };
@@ -48,8 +53,23 @@ export function perform(s: Stage, a: Act, look: Look) {
   if (a instanceof Escape) escape(s, a);
   if (a instanceof Hole) hole(s, a);
   if (a instanceof Save) save(s, a);
+  if (a instanceof Cinema) cinema(s, a);
 }
 
+const LIGHTS = { mint: new THREE.Color("#4ff0c0"), white: new THREE.Color("#ffffff"), red: new THREE.Color("#ff5d73"), dark: new THREE.Color("#2d5fa6") }, EMBER = new THREE.Color("#ff9d2e"), ASH = new THREE.Color("#3a4a66");
+function cinema(s: Stage, a: Cinema) {
+  const c = a.clock, { phase } = a;
+  for (let i = 0; i < DOTS; i++) {
+    const x = (i % SIDE + 0.5) * PITCH - MID, z = (Math.floor(i / SIDE) + 0.5) * PITCH - MID;
+    if (phase === "gather") { // they pour out of him and find their places
+      const k = ease((c - 0.25 - dice(i, 1) * 0.55) / 0.8); if (k <= 0) continue; const from = -505 * ease((c - 0.2) / 0.9); s.motes.add(x * k, HIGH + Math.sin(k * Math.PI) * (90 + dice(i, 2) * 160), from + (z - from) * k, 0.55 + (1 - k) * 0.5, 0, blend.copy(LIGHTS.red).lerp(LIGHTS.dark, k)); continue;
+    }
+    if (phase === "film") { const b = a.glow[i]!, hot = b > HOT; s.motes.add(x, HIGH + (hot ? 4 : -8), z, hot ? 1.02 : b > 0.3 ? 0.72 : 0.42, 0, blend.copy(LIGHTS[a.light[i]!]).multiplyScalar(hot ? 1 : b > 0.3 ? 0.55 : 0.75)); continue; }
+    const since = phase === "burn" ? c - a.burnt(i) : BURN; const lit = a.light[i]!, was = a.glow[i]! > HOT ? 1 : 0.42;
+    if (phase === "burn") { if (since < 0) s.motes.add(x, HIGH, z, was, 0, LIGHTS[lit]); else { const hot = Math.max(0, 1 - since / 0.3); s.motes.add(x + Math.sin(i) * since * 14, 4 + (HIGH - 4) * hot + Math.sin(Math.min(1, since * 3) * Math.PI) * 20 * dice(i, 4), z, 0.5 + hot * 0.9, 0, blend.copy(ASH).lerp(EMBER, hot)); } continue; }
+    const k = ease((c - dice(i, 5) * 0.45) / (SWALLOW - 0.75)); if (k >= 1) continue; s.motes.add(x * (1 - k) + Math.sin(k * 9 + i) * 24 * Math.sin(k * Math.PI), 6 + 60 * k + Math.sin(k * Math.PI) * 150, z + (-490 - z) * k, 0.6, 0, blend.copy(ASH).lerp(LIGHTS.mint, k));
+  }
+}
 const ALIVE = new THREE.Color("#5ce1e6"), LATE = new THREE.Color("#ffd45e"), blend = new THREE.Color();
 function save(s: Stage, a: Save) {
   const f = a.futures, X = f.x - MID, Z = f.y - MID, c = a.clock;
