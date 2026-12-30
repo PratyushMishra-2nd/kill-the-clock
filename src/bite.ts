@@ -2,7 +2,7 @@
 // button and becomes the first fight. Every moment is a function of `clock`, so the drawing can ask for any of them.
 import type { Fx } from "./fx.ts";
 import { MID } from "./sim.ts";
-import { sound } from "./sound.ts";
+import { sound, voice } from "./sound.ts";
 
 /** when it tears loose, bites once, bites twice, jumps, and lands */
 export const RIP = 0.95, CHOMP = 2.15, SWALLOW = 2.75, LEAP = 3.55, LAND = 4.15;
@@ -11,14 +11,15 @@ export const SIGN = { x: 0, z: 285 };
 const ease = (k: number) => { const q = Math.min(1, Math.max(0, k)); return q * q * (3 - 2 * q); };
 export class Bite {
   clock = 0;
-  constructor(private fx: Fx, private bump: (n: number) => void) { sound("hush"); }
+  constructor(private who: number, private fx: Fx, private bump: (n: number) => void) { sound("hush"); }
   get over() { return this.clock >= LAND; }
   update(dt: number) {
     const was = this.clock, now = this.clock += dt, at = (t: number) => was < t && now >= t, y = MID + SIGN.z;
     for (const t of [0.35, 0.55, 0.75]) if (at(t)) sound("tick");
-    if (at(RIP)) { sound("crack"); sound("boom"); this.bump(0.8); this.fx.ring(MID, MID, 420, "#fff"); this.fx.burst(MID, MID, 40, ["#ff5d73", "#fff"], 520, { shape: "strip", life: 1, size: 10 }); }
+    if (at(RIP)) { sound("crack"); sound("boom"); voice(this.who, "scream"); this.bump(0.8); this.fx.ring(MID, MID, 420, "#fff"); this.fx.burst(MID, MID, 40, ["#ff5d73", "#fff"], 520, { shape: "strip", life: 1, size: 10 }); }
     for (const t of [CHOMP, SWALLOW]) if (at(t)) { sound("chomp"); this.bump(0.9); this.fx.burst(MID, y, 45, ["#ffd45e", "#ffe9a8", "#ffb62e"], 460, { life: 0.8, size: 9 }); }
     for (const t of [SWALLOW + 0.25, SWALLOW + 0.45, SWALLOW + 0.65]) if (at(t)) sound("munch");
+    if (at(LEAP)) voice(this.who, "taunt");
     if (at(LAND)) { sound("slam"); this.bump(1); this.fx.ring(MID, MID, 520, "#fff", 0.7); }
   }
   /** Where the clock is: floor place, height above its usual one, size, how wide its mouth is, how squashed it is. */

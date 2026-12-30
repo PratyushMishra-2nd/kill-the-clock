@@ -238,6 +238,8 @@ export class Fight {
     return [x, y];
   }
 
+  /** Something outside the 20 seconds got you. */
+  fall() { this.me.died = true; }
   /** One tick towards (dx, dy), a vector of length 0 to 1. */
   step(dx: number, dy: number): "on" | "died" | "time" | "won" {
     if (this.dir < 0) return this.stepBack(dx, dy);

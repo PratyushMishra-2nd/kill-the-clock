@@ -6,6 +6,8 @@ import { CROWD, GRID, part, type Crown } from "../crown.ts";
 import { floor, hue, orb, stamp, type Scene as Look } from "../draw.ts";
 import { BOSS_R, DROP_TIME, Fight, HAND_R, HZ, LOOP, MID, SHOT_SPEED, SIZE, handAngle, place, type Self } from "../sim.ts";
 import { IMPACT, REACH, STOP, dice, type Wall } from "../wall.ts";
+import type { Act } from "../act.ts";
+import { direct, perform, type Direction } from "./acts.ts";
 import { Army, extra } from "./army.ts";
 import { Clock, YOU } from "./clock.ts";
 import { BACK, LANDED, type Home } from "../home.ts";
@@ -15,7 +17,7 @@ import { Logo } from "./logo.ts";
 import { HIGH, Many, TAU, V, ease, flat, join, lying, matcap, shine, solid } from "./kit.ts";
 
 const MANY = 9000, PEGS = 120, BEAT = 0.5, CELL = 900;
-export interface Frame { look: Look; dt: number; mode: string; clock: number; wall: Wall | null; crown: Crown | null; crowned: boolean; bite?: Bite | null; home?: Home | null; rubble?: Rubble | null; hover: { x: number; y: number } | null }
+export interface Frame { look: Look; dt: number; mode: string; clock: number; wall: Wall | null; crown: Crown | null; crowned: boolean; bite?: Bite | null; home?: Home | null; rubble?: Rubble | null; act?: Act | null; hover: { x: number; y: number } | null }
 
 /** Selves for the title, circling the clock and shooting. They never die. */
 function demo(index: number): Fight {
@@ -34,7 +36,7 @@ export class Stage {
   /** 1 while time runs backwards, when the light turns cold */ mood = 0;
   logo: Logo | null = null; /** the clock has just eaten the button, and spits the crumbs */ fed = false; set = new THREE.Group(); built = ""; clock!: Clock; ghost: Clock | null = null; gears: THREE.Object3D[] = []; coins: THREE.Mesh[] = []; demo: Fight | null = null; stand = 0; crownBig = 1;
   army: Army; beams: THREE.Group[] = []; aura = new THREE.Mesh(new THREE.TorusGeometry(REACH, 2, 8, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffd45e" })); warns: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = []; glow = new THREE.PointLight("#ffb74a", 0, 1400, 0.6); sun = new THREE.DirectionalLight("#fff2dc", 1.9);
-  bullets: Many; struck: Many; red: Many; gold: Many; shots: Many; rockets: Many; bits: Many; strips: Many; pegs: Many; trail: Many; drops: Many; halos: Many; tails: Many; rings: Many; crowdies: Many; tiles: Many; mine: Many; theirs: Many; scraps: Many[]; paint = new Map<string, THREE.Color>(); all: Many[];
+  bullets: Many; struck: Many; red: Many; gold: Many; shots: Many; rockets: Many; bits: Many; strips: Many; pegs: Many; trail: Many; drops: Many; halos: Many; tails: Many; rings: Many; crowdies: Many; tiles: Many; mine: Many; theirs: Many; prints: Many; danger: Many; lumps: Many; plan: Direction = {}; scraps: Many[]; paint = new Map<string, THREE.Color>(); all: Many[];
   tint = new THREE.Color(); slow = 0; sharp = Math.min(devicePixelRatio || 1, 1.5); size = [1, 1];
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
@@ -58,7 +60,8 @@ export class Stage {
     this.tiles = new Many(s, new THREE.BoxGeometry(CELL - 40, 1, CELL - 40).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.3 }), GRID * GRID, true); this.mine = new Many(s, mini("#ffc93d", "#ffffff", true), painted(), GRID * GRID); this.theirs = new Many(s, mini("#ffffff", "#b9a8c9", false), painted(), GRID * GRID, true);
     const cog = join([new THREE.CylinderGeometry(7, 7, 4, 10), "#fff"], ...[0, 1, 2, 3].map((i): [THREE.BufferGeometry, string] => [new THREE.BoxGeometry(18, 4, 3.6).rotateY(i * Math.PI / 4), "#fff"]), [new THREE.CylinderGeometry(3, 3, 4.4, 8), INK]);
     this.scraps = [cog, new THREE.BoxGeometry(12, 4, 7), new THREE.CylinderGeometry(2, 2, 16, 6).rotateZ(Math.PI / 2), new THREE.DodecahedronGeometry(5)].map((g, i) => new Many(s, g, i ? new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }) : painted(), 3100, true, true));
-    this.all = [...this.scraps, this.bullets, this.struck, this.red, this.gold, this.shots, this.rockets, this.bits, this.strips, this.pegs, this.trail, this.drops, this.halos, this.tails, this.rings, this.crowdies, this.tiles, this.mine, this.theirs];
+    this.prints = new Many(s, new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2).scale(5, 1, 9), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 300, true); this.danger = new Many(s, new THREE.RingGeometry(0.94, 1, 56).rotateX(-Math.PI / 2), basic(), 24, true); this.lumps = new Many(s, ball, basic(), 60, true);
+    this.all = [this.prints, this.danger, this.lumps, ...this.scraps, this.bullets, this.struck, this.red, this.gold, this.shots, this.rockets, this.bits, this.strips, this.pegs, this.trail, this.drops, this.halos, this.tails, this.rings, this.crowdies, this.tiles, this.mine, this.theirs];
     for (let i = 0; i < 3; i++) { const w = new THREE.Mesh(new THREE.TorusGeometry(100, 4, 8, 60).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ff5d73", transparent: true })); this.warns.push(w); s.add(w); }
     for (let i = 0; i < 6; i++) { // a burning hand: dark edge, red, white heart
       const g = new THREE.Group(); [[INK, HAND_R * 2, 6, -3], ["#ff3d57", 13, 10, 0], ["#ffe1e5", 4, 4, 5]].forEach(([color, w, h, y]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, h as number, w as number).translate(0.5, y as number, 0), new THREE.MeshBasicMaterial({ color: color as string, transparent: true })); g.add(m); }); const g2 = new THREE.Mesh(lying(1, 90).translate(0.5, -6, 0), shine(c => { const g = c.createLinearGradient(0, -32, 0, 32); g.addColorStop(0, "rgba(255,61,87,0)"); g.addColorStop(0.5, "rgba(255,61,87,.6)"); g.addColorStop(1, "rgba(255,61,87,0)"); c.fillStyle = g; c.fillRect(-32, -32, 64, 64); })); g.add(g2); this.beams.push(g); s.add(g);
@@ -123,13 +126,14 @@ export class Stage {
     this.mood += ((!crown && f.dir < 0 || mode === "turn" ? 1 : 0) - this.mood) * Math.min(1, dt * 6); this.sun.color.set("#fff2dc").lerp(this.tint.set("#5fd6ff"), this.mood); this.sun.intensity = 1.9 - this.mood * 0.5;
     if (title && !this.logo && (!document.fonts || document.fonts.check('40px "Lilita One"'))) this.scene.add((this.logo = new Logo()).group);
     if (this.logo) { this.logo.group.visible = title; if (title) this.logo.update(clock, v.bite ?? null, look.calm); }
+    if (v.act) this.plan = direct(this, v.act, look);
     if (crown) this.battle(crown, look, dt);
     else {
       if (title) { if (this.demo?.index !== f.index) this.demo = demo(f.index); f = this.demo; }
       this.fight(f, v, title);
     }
     if (v.rubble) this.litter(v.rubble, f.index); this.burst(look); for (const m of this.all) m.done(); this.army.done();
-    if (!crown) this.shoot(f, look, dt, mode, clock, wall);
+    if (!crown) this.shoot(f, look, dt, mode, clock, wall, v.act);
     this.renderer.render(this.scene, this.camera);
   }
   /** Loose pieces in the colours of clock `index`. */
@@ -141,20 +145,21 @@ export class Stage {
     for (const r of look.fx?.rings ?? []) if (r.age > 0) { const k = r.age / r.life; this.rings.add(r.x - MID, 5 + k * 12, r.y - MID, r.size * (1 - (1 - k) ** 3), 0, this.tint.set(r.color).multiplyScalar(0.7 * (1 - k))); }
     for (const b of look.fx?.bits ?? []) { const k = b.age / b.life, up = 20 + 4 * k * (1 - k) * (40 + (b.turn * 37) % 1 * 150); if (b.shape === "dot") this.bits.add(b.x - MID, up, b.y - MID, b.size * (1 - k), 0, b.color); else this.strips.add(b.x - MID, up * 1.6, b.y - MID, b.size, b.turn, b.color); }
   }
-  fight(f: Fight, { look, dt, mode, clock, wall, hover, bite, home }: Frame, title: boolean) {
+  fight(f: Fight, { look, dt, mode, clock, wall, hover, bite, home, act }: Frame, title: boolean) {
     const l = title ? { ...f.level, x: MID, y: MID } : f.level, t = title ? clock % LOOP : look.t, calm = look.calm, twist = mode === "twist", beat = calm ? 0 : (1 - (t % BEAT) / BEAT) ** 3, still = look.dead && !look.rewinding, gone = !!look.gone, scream = wall && !calm && wall.phase !== "impact" ? wall.phase === "scream" ? Math.sin(Math.min(1, wall.clock / 1.5) * Math.PI) : wall.phase === "dash" ? 0 : 0.22 : twist && !calm ? Math.max(0, Math.sin((clock - 3) * 3.4)) * (clock > 3 && clock < 3.92 ? 1 : 0) : 0;
     const p = bite?.pose; this.stand += ((title ? 1 : 0) - this.stand) * (1 - Math.exp(-dt * 7)); if (this.stand < 0.002) this.stand = 0;
     const apart = twist ? ease((clock - 3.2) / 0.9) * 170 : 0, m = f.me, mouse = title && hover ? this.pick(hover.x, hover.y) : null, eyes = mouse ? { x: mouse.x - MID, z: mouse.y - MID } : title ? undefined : { x: m.x[Math.min(m.x.length - 1, Math.round(t * HZ))]! - MID, z: m.y[Math.min(m.y.length - 1, Math.round(t * HZ))]! - MID };
-    this.clock.update(dt, { x: l.x - MID + apart, z: l.y - MID, t: wall ? t + wall.clock * scream : t, hp: title || twist ? 1 : f.hp(t) / l.hp, army: title || twist ? 0 : Math.max(0, f.promise - f.pastDamage(t)) / l.hp, hurt: calm ? 0 : look.hurt, beat, crack: look.crack ?? 0, gone: gone || twist, mend: twist && clock > 1.5 ? (clock - 1.5) / 1.5 : undefined, scream, ...(mode === "turn" && { aim: -t / LOOP * TAU + ease(clock / 1.5) ** 2 * TAU * 4, maw: Math.sin(Math.min(1, clock / 1.4) * Math.PI) * 0.8, squash: calm ? 0 : Math.sin(clock * 26) * 0.07, scream: clock * 0.2 }), stand: p ? this.stand = p.stand : this.stand, size: title ? 1.15 : 1, eyes, ...(p && { z: p.z, up: p.up, size: p.size, maw: p.maw, squash: p.squash, scream: p.shiver * 0.3 }), ...(wall?.phase === "impact" && !calm && wall.clock > STOP && { up: Math.abs(Math.sin((wall.clock - STOP) * 6.5)) * 190 * Math.exp((STOP - wall.clock) * 2.4), squash: 0.45 * Math.exp((STOP - wall.clock) * 3.2) * Math.cos((wall.clock - STOP) * 16) }), ...(home && { hp: 0.02, hurt: home.full * (0.5 + Math.sin(clock * 40) * 0.5), size: 1 + home.full * 0.55 + (clock > LANDED && !calm ? Math.sin(clock * 90) * 0.05 : 0), maw: clock > 3 ? home.full * 1.1 : 0, squash: home.full * 0.14 * Math.sin(clock * 23), crack: home.full * 1.3 }), ...(wall?.phase === "scream" && { maw: Math.min(1.15, scream * 1.5) }) });
+    this.clock.update(dt, { x: l.x - MID + apart, z: l.y - MID, t: wall ? t + wall.clock * scream : t, hp: title || twist ? 1 : f.hp(t) / l.hp, army: title || twist ? 0 : Math.max(0, f.promise - f.pastDamage(t)) / l.hp, hurt: calm ? 0 : look.hurt, beat, crack: look.crack ?? 0, gone: gone || twist, mend: twist && clock > 1.5 ? (clock - 1.5) / 1.5 : undefined, scream, ...(act && this.plan.pose), ...(mode === "turn" && { aim: -t / LOOP * TAU + ease(clock / 1.5) ** 2 * TAU * 4, maw: Math.sin(Math.min(1, clock / 1.4) * Math.PI) * 0.8, squash: calm ? 0 : Math.sin(clock * 26) * 0.07, scream: clock * 0.2 }), stand: p ? this.stand = p.stand : this.stand, size: title ? 1.15 : 1, eyes, ...(p && { z: p.z, up: p.up, size: p.size, maw: p.maw, squash: p.squash, scream: p.shiver * 0.3 }), ...(wall?.phase === "impact" && !calm && wall.clock > STOP && { up: Math.abs(Math.sin((wall.clock - STOP) * 6.5)) * 190 * Math.exp((STOP - wall.clock) * 2.4), squash: 0.45 * Math.exp((STOP - wall.clock) * 3.2) * Math.cos((wall.clock - STOP) * 16) }), ...(home && { hp: 0.02, hurt: home.full * (0.5 + Math.sin(clock * 40) * 0.5), size: 1 + home.full * 0.55 + (clock > LANDED && !calm ? Math.sin(clock * 90) * 0.05 : 0), maw: clock > 3 ? home.full * 1.1 : 0, squash: home.full * 0.14 * Math.sin(clock * 23), crack: home.full * 1.3 }), ...(wall?.phase === "scream" && { maw: Math.min(1.15, scream * 1.5) }) });
     if (this.ghost) { const g = l.ghost, on = twist ? clock > 3.2 : !title && !!g && t < g.gone && !gone; this.ghost.group.visible = on; if (on) this.ghost.update(dt, { x: twist ? -apart : g!.x - MID, z: 0, t, hp: 0, beat, scream, eyes }); }
     l.orbs.forEach((o, i) => { const c = this.coins[i]!; c.visible = !title && !twist && f.orbThere(i, t); c.position.set(o.x - MID, 20 + Math.sin(t * 4 + i) * 5, o.y - MID); c.rotation.x = 0.35 + Math.sin(t * 3) * 0.15; });
 
-    const shown = bite ? [] : title ? f.past.slice(0, 1 + Math.floor(clock / 1.1)) : f.everyone;
+    if (act) perform(this, act, look);
+    const shown = act && !act.selves ? [f.me] : bite ? [] : title ? f.past.slice(0, 1 + Math.floor(clock / 1.1)) : f.everyone;
     shown.forEach((s, i) => {
-      const me = s === m, color = me ? "#ffffff" : hue(i), k = Math.floor(t * HZ), nudge = me && wall ? look.wall : undefined;
-      if (!(me && still)) this.army.add(s, i, t, l, color, me, nudge?.dx, nudge?.dy);
-      if (k < s.x.length && !wall) for (let j = 1; j < 6; j++) { const q = k + (s.back ? j : -j) * 3; if (q >= 0 && q < s.x.length && (s.born ?? 0) <= t) this.trail.add(s.x[q]! - MID, HIGH - 5, s.y[q]! - MID, 11 - j * 1.5, 0, color); }
-      for (const shot of s.shots) {
+      const me = s === m, color = me ? "#ffffff" : hue(i), k = Math.floor(t * HZ), nudge = me ? look.wall : undefined;
+      if (!(me && still)) this.army.add(s, i, t, act && !me ? act : l, color, me, nudge?.dx, nudge?.dy);
+      if (k < s.x.length && !wall && !act) for (let j = 1; j < 6; j++) { const q = k + (s.back ? j : -j) * 3; if (q >= 0 && q < s.x.length && (s.born ?? 0) <= t) this.trail.add(s.x[q]! - MID, HIGH - 5, s.y[q]! - MID, 11 - j * 1.5, 0, color); }
+      if (!act) for (const shot of s.shots) {
         if (shot.t > t) break; if (shot.hit < t || shot.kind === "storm") continue;
         const dx = l.x - shot.x, dy = l.y - shot.y, d = Math.hypot(dx, dy) || 1, far = (shot.back ? shot.hit - t : t - shot.t) * SHOT_SPEED, x = shot.x + dx / d * far - MID, z = shot.y + dy / d * far - MID, a = -Math.atan2(dy, dx);
         if (shot.kind === "rocket" || shot.kind === "drop") { const z0 = shot.kind === "drop" ? 0.7 : 1, up = HIGH + Math.sin(Math.min(1, far / d) * Math.PI) * 70; [["#ffffff", 14], ["#ffd45e", 12], ["#ff9d2e", 9]].forEach(([c, r], j) => this.rockets.add(x - dx / d * 11 * j, up, z - dy / d * 11 * j, r as number * z0, 0, c as string)); this.halos.add(x, up - 8, z, 120 * z0, 0, "#ff8a2e"); }
@@ -168,7 +173,7 @@ export class Stage {
       const k = ease((t - 0.35) / (ring - 0.35)); for (const b of l.bullets) { if (b.t0 > ring) break; const [x, y] = place(b, ring); this.bullets.add((x - MID) * k, HIGH + Math.sin(k * Math.PI) * 190, (y - MID) * k, b.r * (0.5 + k / 2)); }
     }
     if (home) home.each((x, y, r, gold) => { const X = x - MID, Z = y - MID, d = Math.hypot(X, Z), up = HIGH + (clock > BACK ? Math.max(0, d - 60) * 0.12 : 0); if (gold < 0.5) this.bullets.add(X, up, Z, r); else this.gold.add(X, up, Z, r / 5.6); });
-    if (!gone && !wall && !home) {
+    if (!gone && !wall && !home && (!act || act.bullets)) {
       const odd = f.dir < 0; if (odd && !calm) for (let i = 0; i < 4; i++) { const k = ((20 - t) * 0.55 + i / 4) % 1; this.rings.add(l.x - MID, 4, l.y - MID, 620 - k * 540, 0, this.tint.set("#5ce1e6").multiplyScalar(0.18 * Math.sin(k * Math.PI))); } // time drains into the clock
       const quake = mode === "turn" && !calm ? 1 + clock * 4 : 0;
       for (const b of l.bullets) { if (b.t0 > t) break; if (b.t1 < t) continue; const [x0, y0] = place(b, t), x = x0 + Math.sin(clock * 70 + b.a * 9) * quake, y = y0 + Math.cos(clock * 63 + b.a * 7) * quake, hit = still && look.killer === b; if (Math.abs(x - MID) > 405 || Math.abs(y - MID) > 405) continue; if (odd) { const [a, c] = place(b, t + 0.05); this.tails.add(x - MID, HIGH - 2, y - MID, 1.7, -Math.atan2(y - c, x - a), "#5ce1e6"); } (hit ? this.struck : this.bullets).add(x - MID, HIGH, y - MID, b.r * (hit ? 1.7 : still ? 0.8 : b.r > 12 ? 0.96 + Math.sin(t * 25) * 0.04 : 1)); }
@@ -246,12 +251,13 @@ export class Stage {
   }
 
   /** The camera. Nearly straight down while you can be hurt; it only goes wild when you cannot. */
-  shoot(f: Fight, look: Look, dt: number, mode: string, clock: number, w: Wall | null) {
+  shoot(f: Fight, look: Look, dt: number, mode: string, clock: number, w: Wall | null, act?: Act | null) {
     let from = this.base.from.clone(), to = this.base.to.clone(), speed = 5; const s = this.wide, lx = f.level.x - MID, lz = f.level.y - MID;
     if (mode === "title") { const a = look.calm ? 0 : Math.sin(clock * 0.25) * 0.4; from = V(Math.sin(a) * 1150 * s, 560 * s, Math.cos(a) * 1150 * s); to = V(0, 70, 0); speed = 2.4; }
     else if (mode === "bite") { if (clock < LEAP) { from = V(0, 330 * s, 1180 * s); to = V(0, 60, 60); speed = 3; } else speed = 5; }
     else if (!look.calm) {
-      if (w) {
+      if (act) { const p = this.plan; if (p.from) from = p.from; if (p.to) to = p.to; speed = p.speed ?? 3; }
+      else if (w) {
         const x = w.x - MID, z = w.y - MID, c = w.clock, dx = x - lx, dz = z - lz, d = Math.hypot(dx, dz) || 1;
         if (w.phase === "scream") { if (c < 0.95) { from = V(lx, 250 * s, lz + 330 * s); to = V(lx, 60, lz - 10); speed = 6; } }
         else if (w.phase === "dash") { from.lerp(V(x, 0, z), 0.14); to.lerp(V(x, 0, z), 0.2); speed = 6; }

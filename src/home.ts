@@ -1,7 +1,7 @@
 // Every bullet comes home. The clock has one tick left, and all it ever fired flies back into it.
 import type { Fx } from "./fx.ts";
 import { place, type Level } from "./sim.ts";
-import { sound } from "./sound.ts";
+import { sound, voice } from "./sound.ts";
 
 /** when the bullets turn gold, when they start back, when the last one lands, and when it all bursts */
 export const GILD = 0.95, BACK = 1.75, LANDED = 5.1, BURST = 5.75;
@@ -10,7 +10,7 @@ const ease = (k: number) => { const q = Math.min(1, Math.max(0, k)); return q * 
 export class Home {
   clock = 0; private beats = 0; private layers: number;
   /** `t` is the moment of the fight at which the clock fell. */
-  constructor(readonly level: Level, readonly t: number, private fx: Fx, private bump: (n: number) => void) { this.layers = Math.min(24, Math.max(8, Math.ceil(5200 / level.bullets.length))); }
+  constructor(readonly level: Level, readonly t: number, private who: number, private fx: Fx, private bump: (n: number) => void) { this.layers = Math.min(24, Math.max(8, Math.ceil(5200 / level.bullets.length))); }
   get over() { return this.clock >= BURST; }
   /** 0 to 1: how full of bullets the clock is */
   get full() { return ease((this.clock - BACK - 0.9) / (LANDED - BACK - 0.9)); }
@@ -19,6 +19,7 @@ export class Home {
     const gap = now < BACK ? 0.62 : 0.62 - this.full * 0.45; if ((this.beats += dt) > gap) { this.beats = 0; sound("heart", this.full); if (now > BACK) this.bump(0.12 + this.full * 0.35); }
     if (at(GILD)) { sound("gather"); this.fx.ring(l.x, l.y, 700, "#ffd45e", 0.9); }
     if (at(BACK)) sound("suck", LANDED - BACK);
+    if (at(1.2)) voice(this.who, "taunt"); if (at(3.6)) voice(this.who, "scream");
     if (at(LANDED)) { sound("hush"); this.fx.ring(l.x, l.y, 200, "#fff", 0.5); }
   }
   /** Calls `add` with the place, size and colour (0 red to 1 gold) of every bullet. */

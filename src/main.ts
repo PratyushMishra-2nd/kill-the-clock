@@ -1,3 +1,4 @@
+import type { Act } from "./act.ts";
 import { Bite } from "./bite.ts";
 import { Crown, ZOOM } from "./crown.ts";
 import { PICK_Y, draw, hue, pickX, stars, title, words, type Ctx, type Scene } from "./draw.ts";
@@ -5,11 +6,12 @@ import { INK, LOOKS, boss } from "./boss.ts";
 import { Fx } from "./fx.ts";
 import { Home } from "./home.ts";
 import { keep, lives } from "./life.ts";
+import { Mutiny } from "./mutiny.ts";
 import { PIC, portrait } from "./portrait.ts";
 import { Fight, HZ, LEVELS, LOOP, MID, SIZE, killer, place, type Bullet, type Hand, type OrbKind } from "./sim.ts";
 import { Rubble } from "./rubble.ts";
 import { set, settings } from "./settings.ts";
-import { STEP, play, sound, yalp, toggleSound, volumes } from "./sound.ts";
+import { STEP, play, sound, toggleSound, voice, volumes, yalp } from "./sound.ts";
 import { DASH, IMPACT, STOP, Wall } from "./wall.ts";
 import type { Stage } from "./three/stage.ts";
 
@@ -20,11 +22,12 @@ const POP: Record<OrbKind, string> = { triple: "Triple shot!", shield: "Shield!"
 const TWIRL = 1.5; // how long Sir Tock takes to wrench his hands round
 const SLOW = 0.35; // seconds of the fight shown in slow motion at the end
 const TWINS = LAST, CROWNED = "kill-the-clock-crown", TWIST = 5.2; // the last fight stays secret until Midnight falls
-type Mode = "title" | "play" | "wall" | "dead" | "rewind" | "finish" | "won" | "twist" | "crown" | "bite" | "turn";
+type Mode = "title" | "play" | "wall" | "dead" | "rewind" | "finish" | "won" | "twist" | "crown" | "bite" | "turn" | "act";
 let mode: Mode = "title", fight = new Fight(0), clock = 0, view = 0, hurt = 0, shake = 0, owed = 0, last = 0, ended: "died" | "time" = "died", hpSeen = 0, stepSeen = -1, record = false;
 let paused = false, countdown = 0, killedBy: Bullet | Hand | null = null, starsShown = 0, taught = false, saving = false;
 let ending: Home | null = null, rubble: Rubble | null = null; // every bullet on its way back, and what is left of the clock
 let bite: Bite | null = null; const bitten = new Set<number>(); // which clocks have already eaten the button today
+let act: Act | null = null; const seen = new Set<string>(); // scenes you have already met, so that a second try gets to the point
 let wall: Wall | null = null, crown: Crown | null = null, crowned = false, chimed = 0;
 /** The fewest selves for each clock, for easy, normal and hard. A clock you have beaten at any of them stays open. */
 const BEST = ["kill-the-clock-easy", "kill-the-clock", "kill-the-clock-hard"];
@@ -55,12 +58,12 @@ function buttons() {
   if (mode === "won" && fight.index === TWINS - 1 && !beaten(TWINS)) $("after").hidden = true; // nothing to press: it is not over
   if (mode === "won") $("next").textContent = fight.index === LAST ? "Take the crown" : `Next: ${LEVELS[fight.index + 1]!.name}`;
 }
-function begin() { mode = "play"; bite = null; ending = null; rubble = null; wall = null; crown = null; clock = 0; owed = 0; view = 0; hpSeen = fight.level.hp; stepSeen = -1; killedBy = null; fx.clear(); buttons(); }
+function begin() { mode = "play"; bite = null; ending = null; rubble = null; act = null; wall = null; crown = null; clock = 0; owed = 0; view = 0; hpSeen = fight.level.hp; stepSeen = -1; killedBy = null; fx.clear(); buttons(); }
 function start(level: number) { landing = mode === "title" || mode === "bite"; best = bests[settings.hard]!; fight = new Fight(level, settings.hard); hurt = shake = 0; target = null; paused = false; countdown = 0; begin(); }
-function home() { mode = "title"; bite = null; ending = null; rubble = null; wall = null; crown = null; clock = 0; paused = false; countdown = 0; best = bests[settings.hard]!; fight = new Fight(open(), settings.hard); view = 0; hurt = shake = 0; fx.clear(); buttons(); }
+function home() { mode = "title"; bite = null; ending = null; rubble = null; act = null; wall = null; crown = null; clock = 0; paused = false; countdown = 0; best = bests[settings.hard]!; fight = new Fight(open(), settings.hard); view = 0; hurt = shake = 0; fx.clear(); buttons(); }
 /** Play was pressed: the first time, the clock on the title answers by itself. */
-function go() { const i = open(); if (!stage || crowned || calm || bitten.has(i)) return start(i); bitten.add(i); mode = "bite"; clock = 0; bite = new Bite(fx, bump); buttons(); }
-function pause() { if (paused || !["play", "wall", "turn", "dead", "rewind", "crown"].includes(mode)) return; paused = true; countdown = 0; held.clear(); finger = null; buttons(); $("resume").focus(); }
+function go() { const i = open(); if (!stage || crowned || calm || bitten.has(i)) return start(i); bitten.add(i); mode = "bite"; clock = 0; bite = new Bite(i, fx, bump); buttons(); }
+function pause() { if (paused || !["play", "wall", "act", "turn", "dead", "rewind", "crown"].includes(mode)) return; paused = true; countdown = 0; held.clear(); finger = null; buttons(); $("resume").focus(); }
 function resume() { if (!paused) return; paused = false; countdown = 1.5; if (touch) target = null; buttons(); }
 function next() { if (fight.index === LAST) { mode = "crown"; clock = 0; stepSeen = -1; fx.clear(); target = null; crown = new Crown(lives(), fx); sound("bell"); buttons(); } else start(fight.index + 1); }
 function press(p?: { x: number; y: number }) { // on the canvas, or Space and Enter
@@ -127,7 +130,7 @@ for (const k of ["music", "effects", "shake"] as const) {
 for (const i of [0, 1, 2]) $(`hard${i}`).addEventListener("change", () => { set({ hard: i }); if (mode === "title") home(); showSettings(); sound("pick"); });
 document.addEventListener("fullscreenchange", () => { if (!$("settings").hidden) showSettings(); });
 function full() { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => { status.textContent = "This browser does not allow full screen here."; }); }
-const click = (id: string, f: () => void) => $(id).addEventListener("click", () => { sound("wake"); $(id).blur(); f(); });
+const click = (id: string, f: () => void) => $(id).addEventListener("click", () => { sound("press"); $(id).blur(); f(); });
 click("settle", openSettings); click("settle2", openSettings); click("settled", closeSettings); click("full", full); click("restart", () => { $("settings").hidden = true; if (mode === "crown") { paused = false; next(); } else start(fight.index); });
 click("pause", () => paused ? resume() : pause()); click("resume", resume); click("retry", () => start(fight.index)); click("clocks", home);
 click("fewer", () => start(fight.index)); click("next", next); click("save", save);
@@ -176,13 +179,20 @@ function show(from: number, to: number, back = false) {
     for (const h of s.shields) if (within(h.broke)) { const k = Math.round(h.broke * HZ); fx.ring(s.x[k]!, s.y[k]!, 130, "#7cc4ff"); fx.burst(s.x[k]!, s.y[k]!, 24, "#7cc4ff", 320); if (me) { fx.pop(s.x[k]!, s.y[k]!, "Saved!"); bump(0.4); sound("guard"); } }
   });
   for (let s = LOOP - 5; s < LOOP; s++) if (from < s && to >= s) sound("tick");
-  hpSeen = fight.hp(to);
+  const sixth = (hp: number) => Math.floor(hp / fight.level.hp * 6), hp = fight.hp(to); if (!back && sixth(hp) < sixth(hpSeen)) voice(fight.index, "hurt"); hpSeen = hp; // it cries out as each sixth goes
+  if (!back) { for (const v of fight.level.volleys) if (from < v.t && to >= v.t) sound("fire"); if (from < 0.55 && to >= 0.55 && fight.lives % 3 === 1 && !landing) voice(fight.index, "taunt"); }
   if (back) { const step = Math.floor(from / STEP); if (step < Math.floor(to / STEP)) yalp(step, fight.index); return; }
   const step = Math.floor((to + 0.05) / STEP);
   if (step > stepSeen) { stepSeen = step; play(step, step * STEP - to + 0.05, fight.everyone.length, fight.index); }
 }
 /** The whole wall lands on the clock at once. */
 function slam() { const { x, y } = fight.level; for (let i = 0; i < 3; i++) fx.ring(x, y, 520 - i * 110, i ? "#ffd45e" : "#ffffff", 0.7, i * 0.09); fx.burst(x, y, 90, ["#ffd45e", "#fff", "#ff9d2e"], 820, { life: 0.9, size: 9 }); bump(1); hurt = 1; sound("slam"); }
+/** The scene that belongs to this clock when it is nearly beaten. Without 3D, or for the others, it is the wall of bullets. */
+function scene(): Act | null {
+  if (!stage) return null; const i = fight.index, name = LEVELS[i]!.name, again = seen.has(name);
+  if (i === 4 && fight.past.length > 1) act = new Mutiny(fight, fx, bump, again); else return null;
+  seen.add(name); return act;
+}
 function smash() {
   const k = LOOKS[fight.index]!, { x: cx, y: cy } = fight.level;
   for (let i = 0; i < 4; i++) fx.ring(cx, cy, 620 - i * 120, i % 2 ? "#ffd45e" : "#ffffff", 0.8, i * 0.1);
@@ -190,21 +200,21 @@ function smash() {
   fx.burst(cx, cy, 90, fight.everyone.map((_, i) => hue(i)), 760, { shape: "strip", life: 2.6, size: 9 });
   fx.burst(cx, cy, 60, ["#fff", "#ffd45e", "#ff9d2e"], 900, { life: 0.8, size: 13 });
   for (const b of fight.level.bullets) if (b.t0 <= fight.t && b.t1 >= fight.t) { const [x, y] = place(b, fight.t); fx.burst(x, y, 3, "#ffd45e", 130, { life: 0.7 }); }
-  bump(1); sound("won");
+  bump(1); sound("won"); if (clock < 1) voice(fight.index, "die");
 }
 
-function end(r: "died" | "time" | "won") {
-  const n = fight.lives, [x, y] = fight.here;
+function end(r: "died" | "time" | "won", x = fight.here[0], y = fight.here[1]) {
+  const n = fight.lives;
   clock = 0; keep(fight.me);
   if (r === "won") {
-    mode = "finish"; if (stage) ending = new Home(fight.level, fight.t, fx, bump); sound("crack"); starsShown = 0; record = !best[fight.index] || n < best[fight.index]!;
+    mode = "finish"; if (stage) ending = new Home(fight.level, fight.t, fight.index, fx, bump); sound("crack"); starsShown = 0; record = !best[fight.index] || n < best[fight.index]!;
     if (record) { best[fight.index] = n; try { localStorage.setItem(BEST[fight.hard]!, JSON.stringify(best)); } catch { /* storage may be off */ } }
     status.textContent = `${fight.level.name} beaten with ${n} of you.`; return;
   }
   mode = "dead"; ended = r; status.textContent = `Time rewinds. There are now ${fight.everyone.length + 1} of you.`;
   if (r === "time") { sound("bell"); fx.burst(x, y, 50, ["#ffd45e", "#fff"], 380); return; }
   if (fight.paradox) { killedBy = null; sound("paradox"); bump(1); for (let i = 0; i < 4; i++) fx.ring(x, y, 460 - i * 90, i % 2 ? "#5ce1e6" : "#fff", 0.7, i * 0.06); fx.burst(x, y, 90, ["#fff", "#5ce1e6", "#b69cff"], 640, { life: 0.8 }); return; }
-  killedBy = killer(fight.level, x, y, fight.t); sound("died"); bump(0.9); fx.ring(x, y, 150, "#ffffff"); fx.burst(x, y, 30, ["#fff", hue(n - 1)], 420);
+  killedBy = killer(fight.level, x, y, fight.t); sound("died"); if (n % 2) voice(fight.index, "taunt"); bump(0.9); fx.ring(x, y, 150, "#ffffff"); fx.burst(x, y, 30, ["#fff", hue(n - 1)], 420);
   try { navigator.vibrate?.(60); } catch { /* not supported */ }
 }
 
@@ -224,9 +234,11 @@ function update(dt: number) {
       if (back) { show(fight.t, from, true); if (fight.dir > 0) { countdown = 0.9; sound("bell"); bump(0.6); fx.ring(...fight.here, 320, "#fff", 0.6); fx.pop(...fight.here, "One life, three of you!"); stepSeen = Math.floor(fight.t / STEP); break; } }
       else show(from, fight.t);
       if (landing && fight.t > 0.4) { landing = false; if (stage) { bump(0.7); sound("slam"); fx.ring(fight.level.x, fight.level.y, 380, "#ffffff", 0.6); fx.burst(fight.level.x, fight.level.y, 40, [LOOKS[fight.index]!.line, "#fff"], 520, { life: 0.6, size: 8 }); } }
+      if (r === "on" && fight.t > 1 && !back && killer(fight.level, ...fight.here, fight.t, 9)) sound("graze"); // that was close
       if (r !== "on") end(r);
-      else if (fight.turning) { mode = "turn"; clock = 0; owed = 0; sound("wrench"); bump(0.7); }
-      else if (fight.brink) { mode = "wall"; clock = 0; owed = 0; chimed = 0; wall = new Wall(fight.level, ...fight.here); sound("scream"); bump(0.8); }
+      else if (fight.turning) { mode = "turn"; clock = 0; owed = 0; sound("wrench"); voice(3, "scream", 0.9); bump(0.7); }
+      else if (fight.brink && scene()) { mode = "act"; clock = 0; owed = 0; }
+      else if (fight.brink) { mode = "wall"; clock = 0; owed = 0; chimed = 0; wall = new Wall(fight.level, ...fight.here); sound("scream"); voice(fight.index, "scream"); bump(0.8); }
     }
     view = mode === "play" ? Math.max(0, fight.t + fight.dir * (owed - 1 / HZ)) : fight.t; // drawn between ticks, so fast screens stay smooth
   } else if (mode === "wall") {
@@ -237,12 +249,16 @@ function update(dt: number) {
     }
     if (now === "wind") { sound("gather"); fx.ring(w.x, w.y, 260, "#ffd45e", 0.5); }
     if (now === "fly") { sound("whoosh"); bump(0.4); }
-    if (now === "impact") { fight.throw(w.part); hurt = 1; bump(1); sound("impact", w.share); }
+    if (now === "impact") { fight.throw(w.part); hurt = 1; bump(1); sound("impact", w.share); voice(fight.index, "die", 1.15); }
     if (w.phase === "impact") {
       const a = w.clock, b = a - dt; if (b < STOP && a >= STOP) { for (let i = 0; i < 6; i++) fx.ring(l.x, l.y, 760 - i * 110, i % 2 ? "#ffd45e" : "#ffffff", 0.9, i * 0.07); fx.burst(l.x, l.y, 160, ["#ffd45e", "#fff", "#ff9d2e"], 1100, { life: 1.1, size: 11 }); fx.burst(l.x, l.y, 30, [LOOKS[fight.index]!.body, "#fff"], 700, { shape: "gear", life: 1.6, size: 15 }); }
       for (const t of [0.35, 0.62, 0.85]) if (b < t && a >= t) { bump(0.7 - t * 0.4); hurt = 0.8; sound("boom"); fx.ring(l.x, l.y, 420, "#ff9d2e"); }
     }
     if (now === "over") { wall = null; mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
+  } else if (mode === "act") {
+    const a = act!; a.update(dt, steer);
+    if (a.lost) { act = null; fight.fall(); end("died", a.x, a.y); }
+    else if (a.over) { act = null; if (a.part) { fight.throw(a.part); slam(); } mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
   } else if (mode === "turn") { if (clock > TWIRL) { fight.turn(); mode = "play"; clock = 9; if (touch) target = null; } }
   else if (mode === "bite") { bite!.update(dt); if (bite!.over) start(fight.index); }
   else if (mode === "twist") {
@@ -297,8 +313,9 @@ function paint(now: number, dt: number) {
     return;
   }
   const twist = mode === "twist", m = fight.me;
-  const rough = shake * settings.shake, scene: Scene = { wall: wall ? { dx: wall.x - fight.here[0], dy: wall.y - fight.here[1] } : undefined, alone: twist, t: twist ? Math.max(0, fight.t - Math.max(0, clock - 1.5) * 5) : Math.min(view, fight.t), hurt, shake: rough, dead: mode === "dead", rewinding: mode === "rewind" || (twist && clock > 1.5), calm, title: mode === "title", gone, fx, killer: killedBy, crack: mode === "finish" && !ending ? Math.min(1, clock / 1.4) : 0 };
-  if (deep) { deep.render(fight, { look: scene, dt: paused ? 0 : dt, mode, clock, wall, crown, crowned, bite, home: ending, rubble, hover: mouse }); fx.words(c, on); } else draw(c, fight, scene);
+  const rough = shake * settings.shake, scene: Scene = { wall: wall ? { dx: wall.x - fight.here[0], dy: wall.y - fight.here[1] } : act ? { dx: act.x - fight.here[0], dy: act.y - fight.here[1] } : undefined, alone: twist, t: twist ? Math.max(0, fight.t - Math.max(0, clock - 1.5) * 5) : Math.min(view, fight.t), hurt, shake: rough, dead: mode === "dead", rewinding: mode === "rewind" || (twist && clock > 1.5), calm, title: mode === "title", gone, fx, killer: killedBy, crack: mode === "finish" && !ending ? Math.min(1, clock / 1.4) : 0 };
+  if (deep) { deep.render(fight, { look: scene, dt: paused ? 0 : dt, mode, clock, wall, crown, crowned, bite, home: ending, rubble, act, hover: mouse }); fx.words(c, on); } else draw(c, fight, scene);
+  if (act) act.say(c, on);
   if (wall) { if (deep) wall.say(c); else wall.draw(c, calm); }
   if (twist) { // it comes back, and it is not alone
     const k = Math.min(1, Math.max(0, (clock - 3.2) / 0.9)), apart = k * k * (3 - 2 * k) * 170, up = Math.min(1, Math.max(0, clock - 1.5) * 2);
@@ -308,7 +325,7 @@ function paint(now: number, dt: number) {
   }
   if (mode === "bite") return;
   if (mode === "title") { const b = best.slice(0, shown()); title(c, b, b.map((n, i) => earned(i, n)), open(), calm ? 6 : clock, crowned, !!deep); return; }
-  if (wall) { if (paused) { c.fillStyle = "rgba(10,5,20,.6)"; c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.fill(); } if (countdown > 0) words(c, String(Math.ceil(countdown * 2)), [], 250, 130); return; }
+  if (wall || act) { if (paused) { c.fillStyle = "rgba(10,5,20,.6)"; c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.fill(); } if (countdown > 0) words(c, String(Math.ceil(countdown * 2)), [], 250, 130); return; }
   c.textAlign = "left"; c.lineJoin = "round"; c.strokeStyle = INK; c.lineWidth = 9; c.fillStyle = "#fff"; c.font = '40px "Lilita One", sans-serif'; const count = n === 1 ? "1 of you" : `${n} of you`; c.strokeText(count, 28, 60); c.fillText(count, 28, 60);
   if (mode === "play" && clock < 2 && !countdown && fight.dir > 0) {
     if (n === 1) { const [three] = LEVELS[i]!.stars; words(c, i ? LEVELS[i]!.name : "", i ? [] : ["Move to dodge. You shoot by yourself."], i ? 180 : 100, 76); if (i || beaten(0)) { stars(c, 3, MID - 82, 228, 15, 36); c.textAlign = "left"; c.font = '32px "Lilita One", sans-serif'; c.strokeText(`${three} of you`, MID - 10, 239); c.fillStyle = "#ffd98a"; c.fillText(`${three} of you`, MID - 10, 239); } }
@@ -329,7 +346,7 @@ function paint(now: number, dt: number) {
 
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
-  update(dt); paint(now, dt); const tag = wall ? wall.phase : mode; if (status.dataset && status.dataset.mode !== tag) status.dataset.mode = tag; // lets a test see where the game is
+  update(dt); paint(now, dt); const tag = wall ? wall.phase : act ? `act ${act.phase}` : mode; if (status.dataset && status.dataset.mode !== tag) status.dataset.mode = tag; // lets a test see where the game is
   requestAnimationFrame(frame);
 }
 home(); void document.fonts?.load('40px "Lilita One"'); requestAnimationFrame(frame);
