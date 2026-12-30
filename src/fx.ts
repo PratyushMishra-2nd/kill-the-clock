@@ -2,9 +2,12 @@
 import type { Ctx } from "./draw.ts";
 interface Bit { x: number; y: number; vx: number; vy: number; age: number; life: number; size: number; color: string; shape: "dot" | "gear" | "strip"; turn: number }
 interface Pop { x: number; y: number; text: string; age: number }
+/** A ring that races outwards from a hit. */
+interface Ring { x: number; y: number; age: number; life: number; size: number; color: string }
 export class Fx {
-  bits: Bit[] = []; pops: Pop[] = [];
-  clear() { this.bits = []; this.pops = []; }
+  bits: Bit[] = []; pops: Pop[] = []; rings: Ring[] = [];
+  clear() { this.bits = []; this.pops = []; this.rings = []; }
+  ring(x: number, y: number, size: number, color: string, life = 0.45, late = 0) { if (this.rings.length < 24) this.rings.push({ x, y, size, color, life, age: -late }); }
   burst(x: number, y: number, n: number, color: string | string[], speed: number, o: Partial<Bit> = {}) {
     for (let i = 0; i < n && this.bits.length < 500; i++) {
       const a = Math.random() * 7, v = speed * (0.3 + Math.random() * 0.7);
@@ -15,10 +18,13 @@ export class Fx {
   update(dt: number, gravity = 0) {
     for (const b of this.bits) { b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += gravity * dt; b.vx *= 1 - dt; b.turn += dt * 5; }
     this.bits = this.bits.filter(b => b.age < b.life);
+    for (const r of this.rings) r.age += dt;
+    this.rings = this.rings.filter(r => r.age < r.life);
     for (const p of this.pops) p.age += dt;
     this.pops = this.pops.filter(p => p.age < 1);
   }
   sparks(c: Ctx) {
+    for (const r of this.rings) if (r.age > 0) { const k = r.age / r.life; c.globalAlpha = 0.7 * (1 - k); c.strokeStyle = r.color; c.lineWidth = 12 * (1 - k); c.beginPath(); c.arc(r.x, r.y, r.size * (1 - (1 - k) ** 3), 0, 7); c.stroke(); } c.globalAlpha = 1;
     for (const b of this.bits) {
       const k = 1 - b.age / b.life; c.fillStyle = b.color; c.save(); c.translate(b.x, b.y); c.rotate(b.turn);
       if (b.shape === "dot") { c.beginPath(); c.arc(0, 0, b.size * k, 0, 7); c.fill(); }

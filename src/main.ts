@@ -27,8 +27,7 @@ const open = () => { const i = best.indexOf(0); return i < 0 ? LAST : i; };
 const earned = (i: number, n: number) => !n ? 0 : n <= LEVELS[i]!.stars[0] ? 3 : n <= LEVELS[i]!.stars[1] ? 2 : 1;
 let stage: Stage | null = null; // only the 3D page sets makeStage
 try { stage = (globalThis as { makeStage?: () => Stage }).makeStage?.() ?? null; } catch { /* no WebGL: draw it flat */ }
-/** The first clock is the only solid one so far. */
-const solid = () => mode !== "title" && mode !== "crown" && fight.index === 0 ? stage : null;
+let mouse: { x: number; y: number } | null = null, landing = false; // where the pointer is on the screen; whether the clock is jumping off the title
 let scale = 1, ox = 0, oy = 0;
 const held = new Set<string>();
 let target: { x: number; y: number } | null = null, finger: { id: number; x: number; y: number } | null = null, touch = false;
@@ -47,7 +46,7 @@ function buttons() {
   if (mode === "won") $("next").textContent = fight.index === LAST ? "Take the crown" : `Next: ${LEVELS[fight.index + 1]!.name}`;
 }
 function begin() { mode = "play"; wall = null; crown = null; clock = 0; owed = 0; view = 0; hpSeen = fight.level.hp; stepSeen = -1; killedBy = null; fx.clear(); buttons(); }
-function start(level: number) { fight = new Fight(level); hurt = shake = 0; target = null; paused = false; countdown = 0; begin(); }
+function start(level: number) { landing = mode === "title"; fight = new Fight(level); hurt = shake = 0; target = null; paused = false; countdown = 0; begin(); }
 function home() { mode = "title"; wall = null; crown = null; clock = 0; paused = false; countdown = 0; fight = new Fight(open()); view = 0; hurt = shake = 0; fx.clear(); buttons(); }
 function pause() { if (paused || !["play", "wall", "dead", "rewind", "crown"].includes(mode)) return; paused = true; countdown = 0; held.clear(); finger = null; buttons(); $("resume").focus(); }
 function resume() { if (!paused) return; paused = false; countdown = 1.5; if (touch) target = null; buttons(); }
@@ -61,7 +60,7 @@ function press(p?: { x: number; y: number }) { // on the canvas, or Space and En
   else if (mode === "crown" && crown!.after > ZOOM) home();
 }
 
-const at = (e: PointerEvent) => solid()?.pick(e.clientX, e.clientY) ?? ({ x: (e.clientX - ox) / scale, y: (e.clientY - oy) / scale });
+const at = (e: PointerEvent) => (mode === "title" ? null : stage)?.pick(e.clientX, e.clientY) ?? ({ x: (e.clientX - ox) / scale, y: (e.clientY - oy) / scale });
 canvas.addEventListener("pointerdown", e => {
   const p = at(e), playing = mode === "play" && !paused; touch = e.pointerType !== "mouse"; press(p);
   if (mode === "crown") target = p;
@@ -69,6 +68,7 @@ canvas.addEventListener("pointerdown", e => {
   else if (!finger) finger = { id: e.pointerId, ...p };
 });
 window.addEventListener("pointermove", e => {
+  mouse = { x: e.clientX, y: e.clientY };
   if (e.pointerType === "mouse") { target = at(e); return; }
   if (!finger || e.pointerId !== finger.id) return;
   if (mode === "crown") { target = at(e); return; }
@@ -132,12 +132,12 @@ function show(from: number, to: number) {
       if (!within(shot.hit)) continue;
       const far = Math.hypot(shot.y - cy, shot.x - cx), a = Math.atan2(shot.y - cy, shot.x - cx), x = cx + Math.cos(a) * 80, y = cy + Math.sin(a) * 80;
       if (shot.kind === "storm") { slam(); continue; }
-      if (shot.kind === "rocket" || shot.kind === "drop") { const big = shot.kind === "rocket"; fx.burst(x, y, big ? 40 : 22, ["#fff", "#ffd45e", "#ff9d2e"], 420); if (me) fx.pop(x, y, big ? "Boom!" : "Avenged!"); bump(me ? 0.7 : 0.18); hurt = 1; sound("boom"); }
+      if (shot.kind === "rocket" || shot.kind === "drop") { const big = shot.kind === "rocket"; fx.ring(cx, cy, big ? 230 : 170, "#ff9d2e"); fx.burst(x, y, big ? 40 : 22, ["#fff", "#ffd45e", "#ff9d2e"], 420); if (me) fx.pop(x, y, big ? "Boom!" : "Avenged!"); bump(me ? 0.7 : 0.18); hurt = 1; sound("boom"); }
       else { fx.burst(x, y, me ? 3 : 1, color, 220); if (me) { hurt = Math.min(0.6, hurt + 0.3); sound("hit", Math.max(0, 1 - (far - 115) / 300)); } }
     }
-    for (const p of s.picks) if (within(p.t)) { const o = fight.level.orbs[p.orb]!; fx.burst(o.x, o.y, 18, color, 260); if (me) { fx.pop(o.x, o.y, fight.past.some(q => q.picks.some(r => r.orb === p.orb)) ? "Shared with yourself!" : POP[o.kind]); sound("pick"); } }
+    for (const p of s.picks) if (within(p.t)) { const o = fight.level.orbs[p.orb]!; fx.ring(o.x, o.y, 90, color); fx.burst(o.x, o.y, 18, color, 260); if (me) { fx.pop(o.x, o.y, fight.past.some(q => q.picks.some(r => r.orb === p.orb)) ? "Shared with yourself!" : POP[o.kind]); sound("pick"); } }
     for (const k of s.claims) if (within(k.t)) { const q = fight.past[k.from]!; fx.burst(q.x.at(-1)!, q.y.at(-1)!, 14, hue(k.from), 240); if (me) sound("pick"); }
-    for (const h of s.shields) if (within(h.broke)) { const k = Math.round(h.broke * HZ); fx.burst(s.x[k]!, s.y[k]!, 24, "#7cc4ff", 320); if (me) { fx.pop(s.x[k]!, s.y[k]!, "Saved!"); bump(0.4); sound("guard"); } }
+    for (const h of s.shields) if (within(h.broke)) { const k = Math.round(h.broke * HZ); fx.ring(s.x[k]!, s.y[k]!, 130, "#7cc4ff"); fx.burst(s.x[k]!, s.y[k]!, 24, "#7cc4ff", 320); if (me) { fx.pop(s.x[k]!, s.y[k]!, "Saved!"); bump(0.4); sound("guard"); } }
   });
   for (let s = LOOP - 5; s < LOOP; s++) if (from < s && to >= s) sound("tick");
   hpSeen = fight.hp(to);
@@ -145,9 +145,10 @@ function show(from: number, to: number) {
   if (step > stepSeen) { stepSeen = step; play(step, step * STEP - to + 0.05, fight.everyone.length, fight.index); }
 }
 /** The whole wall lands on the clock at once. */
-function slam() { const { x, y } = fight.level; fx.burst(x, y, 90, ["#ffd45e", "#fff", "#ff9d2e"], 820, { life: 0.9, size: 9 }); fx.pop(x, y - 60, "Everything!"); bump(1); hurt = 1; sound("slam"); }
+function slam() { const { x, y } = fight.level; for (let i = 0; i < 3; i++) fx.ring(x, y, 520 - i * 110, i ? "#ffd45e" : "#ffffff", 0.7, i * 0.09); fx.burst(x, y, 90, ["#ffd45e", "#fff", "#ff9d2e"], 820, { life: 0.9, size: 9 }); fx.pop(x, y - 60, "Everything!"); bump(1); hurt = 1; sound("slam"); }
 function smash() {
   const k = LOOKS[fight.index]!, { x: cx, y: cy } = fight.level;
+  for (let i = 0; i < 4; i++) fx.ring(cx, cy, 620 - i * 120, i % 2 ? "#ffd45e" : "#ffffff", 0.8, i * 0.1);
   fx.burst(cx, cy, 34, [k.body, "#ffd45e", "#fff"], 620, { shape: "gear", life: 2.4, size: 17 });
   fx.burst(cx, cy, 90, fight.everyone.map((_, i) => hue(i)), 760, { shape: "strip", life: 2.6, size: 9 });
   fx.burst(cx, cy, 60, ["#fff", "#ffd45e", "#ff9d2e"], 900, { life: 0.8, size: 13 });
@@ -165,7 +166,7 @@ function end(r: "died" | "time" | "won") {
   }
   mode = "dead"; ended = r; status.textContent = `Time rewinds. There are now ${n + 1} of you.`;
   if (r === "time") { sound("bell"); fx.burst(x, y, 50, ["#ffd45e", "#fff"], 380); return; }
-  killedBy = killer(fight.level, x, y, fight.t); sound("died"); bump(0.9); fx.burst(x, y, 30, ["#fff", hue(n - 1)], 420);
+  killedBy = killer(fight.level, x, y, fight.t); sound("died"); bump(0.9); fx.ring(x, y, 150, "#ffffff"); fx.burst(x, y, 30, ["#fff", hue(n - 1)], 420);
   try { navigator.vibrate?.(60); } catch { /* not supported */ }
 }
 
@@ -182,6 +183,7 @@ function update(dt: number) {
       owed -= 1 / HZ;
       const from = fight.t, r = fight.step(...steer());
       show(from, fight.t);
+      if (landing && fight.t > 0.4) { landing = false; if (stage) { bump(0.7); sound("slam"); fx.ring(fight.level.x, fight.level.y, 380, "#ffffff", 0.6); fx.burst(fight.level.x, fight.level.y, 40, [LOOKS[fight.index]!.line, "#fff"], 520, { life: 0.6, size: 8 }); } }
       if (r !== "on") end(r);
       else if (fight.brink) { mode = "wall"; clock = 0; owed = 0; chimed = 0; const m = fight.me; wall = new Wall(fight.level, m.x.at(-1)!, m.y.at(-1)!); sound("scream"); bump(0.8); }
     }
@@ -199,7 +201,7 @@ function update(dt: number) {
     if (clock > TWIST) start(TWINS);
   } else if (mode === "crown") {
     const k = crown!, step = Math.floor(k.t / STEP), did = k.update(dt, target, (["arrowright", "d", "arrowdown", "s"].some(x => held.has(x)) ? 1 : 0) - (["arrowleft", "a", "arrowup", "w"].some(x => held.has(x)) ? 1 : 0));
-    if (did === "died") { bump(1); sound("won"); fx.burst(MID, MID, 40, ["#fff", "#ffd45e"], 620, { shape: "gear", life: 2.4, size: 17 }); fx.burst(MID, MID, 120, ["#fff", "#ff9d2e"], 900, { life: 1, size: 12 }); crowned = true; try { localStorage.setItem(CROWNED, "1"); } catch { /* storage may be off */ } status.textContent = "You died. Good."; }
+    if (did === "died") { bump(1); sound("won"); for (let i = 0; i < 4; i++) fx.ring(MID, MID, 640 - i * 120, i % 2 ? "#ffd45e" : "#ffffff", 0.8, i * 0.1); fx.burst(MID, MID, 40, ["#fff", "#ffd45e"], 620, { shape: "gear", life: 2.4, size: 17 }); fx.burst(MID, MID, 120, ["#fff", "#ff9d2e"], 900, { life: 1, size: 12 }); crowned = true; try { localStorage.setItem(CROWNED, "1"); } catch { /* storage may be off */ } status.textContent = "You died. Good."; }
     if (!k.dead && step > stepSeen) { stepSeen = step; play(step, 0.03, 1 + Math.ceil(Math.log2(1 + k.here)), 5); }
   } else if (mode === "dead" && clock > deadFor) { mode = "rewind"; clock = 0; fx.clear(); sound("rewind", rewindFor); }
   else if (mode === "rewind") {
@@ -232,28 +234,29 @@ function gears(w: number, h: number, color: string, t: number) {
 }
 function paint(now: number, dt: number) {
   const d = canvas.width / innerWidth, look = LOOKS[fight.index]!, i = fight.index, n = fight.everyone.length, gone = mode === "won" && view >= fight.t;
-  const deep = solid(), on = (x: number, y: number): [number, number] => { if (!deep) return [x, y]; const [px, py] = deep.project(x, y); return [(px - ox) / scale, (py - oy) / scale]; };
-  c.setTransform(d, 0, 0, d, 0, 0); stage?.show(!!deep);
+  const deep = stage, on = (x: number, y: number): [number, number] => { if (!deep) return [x, y]; const [px, py] = deep.project(x, y); return [(px - ox) / scale, (py - oy) / scale]; };
+  c.setTransform(d, 0, 0, d, 0, 0); 
   if (deep) c.clearRect(0, 0, innerWidth, innerHeight);
   else { c.fillStyle = look.back; c.fillRect(0, 0, innerWidth, innerHeight); } if (!deep) gears(innerWidth, innerHeight, look.arena, calm ? 0 : now / 1000);
   c.setTransform(d * scale, 0, 0, d * scale, d * ox, d * oy);
   if (mode === "crown") {
-    c.save(); if (!calm) c.translate(Math.sin(now / 11) * shake * 12, Math.cos(now / 13) * shake * 12); crown!.draw(c, calm); c.restore();
+    if (deep) { deep.render(fight, { look: { t: crown!.t, hurt: 0, shake, dead: false, rewinding: false, calm, fx }, dt: paused ? 0 : dt, mode, clock, wall, crown, crowned, hover: mouse }); crown!.say(c, on); }
+    else { c.save(); if (!calm) c.translate(Math.sin(now / 11) * shake * 12, Math.cos(now / 13) * shake * 12); crown!.draw(c, calm); c.restore(); }
     if (countdown > 0) words(c, String(Math.ceil(countdown * 2)), [], 250, 130);
     if (paused) { c.fillStyle = "rgba(10,5,20,.6)"; c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.fill(); }
     return;
   }
   const twist = mode === "twist", m = fight.me;
   const scene: Scene = { wall: wall ? { dx: wall.x - m.x.at(-1)!, dy: wall.y - m.y.at(-1)! } : undefined, alone: twist, t: twist ? Math.max(0, fight.t - Math.max(0, clock - 1.5) * 5) : Math.min(view, fight.t), hurt, shake, dead: mode === "dead", rewinding: mode === "rewind" || (twist && clock > 1.5), calm, title: mode === "title", gone, fx, killer: killedBy, crack: mode === "finish" ? Math.min(1, clock / 1.4) : 0 };
-  if (deep) { deep.render(fight, { look: scene, dt: paused ? 0 : dt, mode, clock, wall }); fx.words(c, on); } else draw(c, fight, scene);
+  if (deep) { deep.render(fight, { look: scene, dt: paused ? 0 : dt, mode, clock, wall, crown, crowned, hover: mouse }); fx.words(c, on); } else draw(c, fight, scene);
   if (wall) { if (deep) wall.say(c, true); else wall.draw(c, calm); }
   if (twist) { // it comes back, and it is not alone
     const k = Math.min(1, Math.max(0, (clock - 3.2) / 0.9)), apart = k * k * (3 - 2 * k) * 170, up = Math.min(1, Math.max(0, clock - 1.5) * 2);
-    if (up) { c.globalAlpha = up * 0.45; boss(c, 6, MID - apart, MID, 1, 0, fight.t, 0); c.globalAlpha = up; boss(c, 6, MID + apart, MID, 1, 1, 0, 0); c.globalAlpha = 1; words(c, "You killed me. Good.", clock > 3.2 ? ["One more of me is coming."] : [], 150, 70); }
+    if (up) { if (!deep) { c.globalAlpha = up * 0.45; boss(c, 6, MID - apart, MID, 1, 0, fight.t, 0); c.globalAlpha = up; boss(c, 6, MID + apart, MID, 1, 1, 0, 0); c.globalAlpha = 1; } words(c, "You killed me. Good.", clock > 3.2 ? ["One more of me is coming."] : [], 150, 70); }
     else words(c, "Time is dead", ["No, really. You did it."], 122, 84);
     return;
   }
-  if (mode === "title") { const b = best.slice(0, shown()); title(c, b, b.map((n, i) => earned(i, n)), open(), calm ? 6 : clock, crowned); return; }
+  if (mode === "title") { const b = best.slice(0, shown()); title(c, b, b.map((n, i) => earned(i, n)), open(), calm ? 6 : clock, crowned, !!deep); return; }
   if (wall) { if (paused) { c.fillStyle = "rgba(10,5,20,.6)"; c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.fill(); } if (countdown > 0) words(c, String(Math.ceil(countdown * 2)), [], 250, 130); return; }
   c.textAlign = "left"; c.lineJoin = "round"; c.strokeStyle = INK; c.lineWidth = 9; c.fillStyle = "#fff"; c.font = '40px "Lilita One", sans-serif'; const count = n === 1 ? "1 of you" : `${n} of you`; c.strokeText(count, 28, 60); c.fillText(count, 28, 60);
   if (mode === "play" && clock < 2 && !countdown) {

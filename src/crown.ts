@@ -11,13 +11,20 @@ export const CROWD = 3000, BACK = 2.2, GRID = 60, ZOOM = 9;
 const FIRE = 0.13, FAN = 5, FAST = 420, FAT = 21;
 /** One, then ten, then two hundred, then everyone. */
 const arrival = (i: number) => i === 0 ? 2.5 : i < 11 ? 7 + i * 0.2 : i < 211 ? 14 + (i - 11) * 0.02 : 22 + (i - 211) * 0.0035;
+/** Which part of the giant face the clock at (x, y) of the grid belongs to. */
+export function part(x: number, y: number) {
+  const u = (x - GRID / 2) / 25, v = (y - GRID / 2) / 25, r = Math.hypot(u, v), eye = Math.min(Math.hypot(u + 0.36, v + 0.14), Math.hypot(u - 0.36, v + 0.14)) < 0.16, smile = v > 0.12 && Math.abs(Math.hypot(u, v - 0.1) - 0.45) < 0.06;
+  return { me: r < 1, dark: eye || smile, r };
+}
 interface Hot { x: number; y: number; vx: number; vy: number }
 export class Crown {
   t = 0; hp = 1; aim = -Math.PI / 2; here = 0; dead = false;
   /** seconds since you died */
   after = 0;
-  private bytes: Uint8Array; private selves = new Float32Array(CROWD * 5); private xy = new Float32Array(CROWD * 2).fill(-9999); private standing = new Uint8Array(CROWD).fill(1); private home = new Float32Array(CROWD);
-  private hot: Hot[] = []; private next = 1; private returned = 0; private pics?: CanvasImageSource[]; private clocks?: CanvasImageSource[];
+  private bytes: Uint8Array; readonly selves = new Float32Array(CROWD * 5); readonly xy = new Float32Array(CROWD * 2).fill(-9999); readonly standing = new Uint8Array(CROWD).fill(1); readonly home = new Float32Array(CROWD);
+  /** when each self was last knocked down */
+  readonly fell = new Float32Array(CROWD).fill(-99);
+  readonly hot: Hot[] = []; private next = 1; private returned = 0; private pics?: CanvasImageSource[]; private clocks?: CanvasImageSource[];
   constructor(saved: string[], private fx: Fx) {
     let p = paths(saved);
     if (!p.start.length) p = paths([btoa(String.fromCharCode(...Array.from({ length: 200 }, (_, i) => Math.round(128 + (i % 2 ? Math.sin(i / 30) : Math.cos(i / 30)) * 90))))]); // storage was off
@@ -37,13 +44,13 @@ export class Crown {
       for (let i = 0; i < FAN; i++) { const a = this.aim + (i - (FAN - 1) / 2) * 0.13; this.hot.push({ x: MID + Math.cos(a) * BOSS_R, y: MID + Math.sin(a) * BOSS_R, vx: Math.cos(a) * FAST, vy: Math.sin(a) * FAST }); }
     }
     for (const b of this.hot) { b.x += b.vx * dt; b.y += b.vy * dt; }
-    this.hot = this.hot.filter(b => b.x > -30 && b.y > -30 && b.x < SIZE + 30 && b.y < SIZE + 30);
+    for (let i = this.hot.length; i--;) { const b = this.hot[i]!; if (b.x < -30 || b.y < -30 || b.x > SIZE + 30 || b.y > SIZE + 30) this.hot.splice(i, 1); }
     storm.crowd(this.bytes, this.selves, this.xy, this.t);
     const before = this.standing.slice(); storm.strike(this.xy, this.standing, Float32Array.from(this.hot.flatMap(b => [b.x, b.y, FAT])));
     this.here = 0;
     for (let i = 0; i < CROWD; i++) {
       if (this.standing[i]) { if (this.t >= this.selves[i * 5 + 4]!) this.here++; }
-      else if (before[i]) { this.home[i] = this.t + (this.t > 30 ? BACK / 3 : BACK); this.fx.burst(this.xy[i * 2]!, this.xy[i * 2 + 1]!, 2, hue(i), 200); }
+      else if (before[i]) { this.fell[i] = this.t; this.home[i] = this.t + (this.t > 30 ? BACK / 3 : BACK); this.fx.burst(this.xy[i * 2]!, this.xy[i * 2 + 1]!, 2, hue(i), 200); }
       else if (this.t >= this.home[i]!) { this.standing[i] = 1; this.returned ||= this.t; } // time rewinds for them too
     }
     // You cannot win. After a while even a few of them are enough.
@@ -73,10 +80,15 @@ export class Crown {
     }
     this.fx.sparks(c); c.restore();
     c.strokeStyle = INK; c.lineWidth = 10; c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.stroke();
+    this.say(c);
+  }
+  /** The words of the scene. `at` says where an arena point is on the canvas. */
+  say(c: Ctx, at = (x: number, y: number): [number, number] => [x, y]) {
+    if (this.dead && this.after > 1.6) { if (this.after - 1.6 > ZOOM - 1.6) words(c, "It was always you", [], 750, 64); return; }
     if (this.dead) return words(c, "You died. Good.", [], 180, 76);
     const t = this.t, back = this.returned && t < this.returned + 2.2;
     if (t < 2.3) words(c, "You are the clock", ["Aim. You fire by yourself."], 150, 72);
-    else if (t < 6 && this.standing[0]) words(c, "", ["Your first life"], Math.max(20, this.xy[1]! - 78)), c.textAlign = "left";
+    else if (t < 6 && this.standing[0]) words(c, "", ["Your first life"], Math.max(20, at(this.xy[0]!, this.xy[1]!)[1] - 78));
     else if (back) words(c, "They come back", [], 150, 72);
     else if (t > 22 && t < 25) words(c, "Every you, ever", [], 150, 84);
   }
@@ -88,12 +100,11 @@ export class Crown {
     c.save(); c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.clip(); c.fillStyle = "#070818"; c.fillRect(0, 0, SIZE, SIZE);
     const open = t > 6.6 && !(t > 8 && t < 8.18), half = SIZE / 2 / size + 1, a = Math.max(0, Math.floor(mid - half)), b = Math.min(GRID, Math.ceil(mid + half) + 1);
     for (let y = a; y < b; y++) for (let x = a; x < b; x++) {
-      const u = (x - mid) / 25, v = (y - mid) / 25, me = Math.hypot(u, v) < 1, eye = Math.min(Math.hypot(u + 0.36, v + 0.14), Math.hypot(u - 0.36, v + 0.14)) < 0.16, smile = v > 0.12 && Math.abs(Math.hypot(u, v - 0.1) - 0.45) < 0.06;
-      const px = MID + (x - mid) * size, py = MID + (y - mid) * size, dark = open && (eye || smile), kind = me ? 7 : (x * 3 + y * 5) % 7;
+      const { me, dark: hole } = part(x, y), px = MID + (x - mid) * size, py = MID + (y - mid) * size, dark = open && hole, kind = me ? 7 : (x * 3 + y * 5) % 7;
       if (size > 110) { c.fillStyle = LOOKS[kind % 7]!.arena; c.beginPath(); c.roundRect(px - size * 0.48, py - size * 0.48, size * 0.96, size * 0.96, size * 0.035); c.fill(); if (me) youClock(c, px, py, size / 800, 1, t); else boss(c, kind, px, py, size / 800, 1, t, 0); continue; }
       c.globalAlpha = dark ? 0.12 : me ? 1 : 0.32; const s = size * (1 + 0.4 * k); c.drawImage(this.clocks[kind]!, px - s / 2, py - s / 2, s, s);
     }
     c.globalAlpha = 1; c.restore(); c.strokeStyle = INK; c.lineWidth = 10; c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.stroke();
-    if (t > ZOOM - 1.6) words(c, "It was always you", [], 750, 64);
+    this.say(c);
   }
 }

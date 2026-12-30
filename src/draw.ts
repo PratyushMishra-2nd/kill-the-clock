@@ -156,15 +156,15 @@ export function words(c: Ctx, big: string, small: string[], y: number, size = 64
 /** Where clock `i` of `n` stands on the title. */
 export const PICK_Y = 704, pickX = (i: number, n: number) => MID + (i - (n - 1) / 2) * Math.min(120, 740 / n);
 /** The title: a poster that acts out the idea, and the clocks to choose from. With a `crown`, you are the clock. `best` is the fewest selves per clock, 0 if not beaten. */
-export function title(c: Ctx, best: number[], won: number[], open: number, t: number, crown = false) {
+export function title(c: Ctx, best: number[], won: number[], open: number, t: number, crown = false, deep = false) {
   // One hero, then two, then three: the whole game without a word.
-  const n = 1 + Math.floor(t / 1.3) % 6, cy = 368;
+  const n = deep ? 0 : 1 + Math.floor(t / 1.3) % 6, cy = 368; // in 3D the poster is alive behind the words
   for (let i = 0; i < n; i++) {
     const a = [0.45, 2.75, 0, 3.3, -0.4, 2.3][i]! + Math.sin(t * 1.3 + i) * 0.07, x = MID + Math.cos(a) * 235, y = cy + Math.sin(a) * 125, me = i === n - 1, pop = me ? Math.min(1, (t % 1.3) * 5) : 1, k = (t * 2.2 + i * 0.37) % 1;
     c.strokeStyle = me ? "#fff" : hue(i); c.lineWidth = 6; c.lineCap = "round"; c.beginPath(); const sx = x + (MID - x) * k * 0.68, sy = y + (cy - y) * k * 0.4; c.moveTo(sx, sy); c.lineTo(sx + Math.cos(a) * 10, sy + Math.sin(a) * 6); c.stroke();
     c.save(); c.translate(x, y); c.scale(1.5 * pop, 1.5 * pop); circle(c, 0, 0, 17, INK); circle(c, 0, 0, 14, me ? "#fff" : hue(i)); circle(c, -5, -2, 2.6, INK); circle(c, 5, -2, 2.6, INK); if (!me) hat(c, i % 5, t); c.restore();
   }
-  if (crown) youClock(c, MID, cy, 0.95, 1, t); else boss(c, open, MID, cy, 0.95, 1, t % 20, 0);
+  if (!deep) if (crown) youClock(c, MID, cy, 0.95, 1, t); else boss(c, open, MID, cy, 0.95, 1, t % 20, 0);
   c.save(); c.translate(MID, 134); c.rotate(-0.06); c.textAlign = "center"; c.lineJoin = "round";
   const put = (s: string, x: number, y: number, size: number) => { c.font = `${size}px "Lilita One", sans-serif`; c.strokeStyle = INK; c.lineWidth = size * 0.24; c.strokeText(s, x, y + 8); c.strokeText(s, x, y); c.fillStyle = "#ff5d73"; c.fillText(s, x, y + 8); c.fillStyle = "#fff"; c.fillText(s, x, y); };
   put("Cl", -132, 66, 150); put("ck", 118, 66, 150); boss(c, 0, -14, 22, 0.56, 1, t % 20, 0); put("Kill the", -150, -62, 58); c.restore();
