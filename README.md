@@ -91,7 +91,7 @@ blood/build.sh blood src/storm.wasm
 | `src/main.ts` | the game loop, input and menus |
 | `src/draw.ts`, `src/boss.ts` | the flat drawing and the clocks |
 | `src/three/` | the same fight drawn in 3D |
-| `src/act.ts` and the scene files | the scenes: `wall`, `hole`, `cinema`, `mutiny`, `escape`, `save`, `home`, `crown` |
+| `src/act.ts` and the scene files | the scenes: `wall`, `hole`, `cinema`, `mutiny`, `escape`, `arena`, `wreck`, `save`, `home`, `crown` |
 | `src/sound.ts`, `src/samples.ts` | music made note by note, and recorded sounds |
 | `tools/`, `test/` | build, serve, balance and pictures; tests and the bot that plays them |
 
