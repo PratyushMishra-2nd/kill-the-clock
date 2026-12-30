@@ -38,18 +38,18 @@ export class Cinema extends Act {
     const g = f - COUNT * 3;
     if (g < SHOW) { // the end of your last life, very close and very slow
       const s = this.star, at = Math.max(0, this.end0 - (SHOW - g) * SLOW * HZ), k = Math.min(this.end0, Math.floor(at)), t = at / HZ, sx = s.x[k]!, sy = s.y[k]!, back = Math.max(0, k - 14), cx = (sx + s.x[back]!) / 2, cy = (sy + s.y[back]!) / 2, fade = Math.min(1, g / 0.5), px = (sx - cx) * ZOOM, py = (sy - cy) * ZOOM;
-      const dx = x - px, dy = y - py; if (Math.hypot(dx, dy) < 66) return Math.hypot(Math.abs(dx) - 23, dy + 10) < 12 ? [0.12, "dark"] : [fade < 1 ? 0.45 : 1, "white"];
-      for (const b of this.near(t, cx, cy, g)) if (Math.hypot(x - b[0], y - b[1]) < b[2]) return [fade < 1 ? 0.45 : 1, "red"];
-      return [0.12, "dark"];
+      const dx = x - px, dy = y - py; let soon = false; if (Math.hypot(dx, dy) < 66) return Math.hypot(Math.abs(dx) - 23, dy + 10) < 12 ? [0.12, "dark"] : [fade < 1 ? 0.45 : 1, "white"];
+      for (const b of this.near(t, cx, cy, g)) if (Math.hypot(x - b[0], y - b[1]) < b[2]) { if (fade === 1 && !b[3]) return [1, "red"]; soon = true; }
+      return soon ? [0.45, "red"] : [0.12, "dark"];
     }
     const q = g - SHOW, r = Math.hypot(x, y), b = q < WARN ? 0.45 : 1; // your face, as it was
     if (Math.abs(r - 290) < 22) return [b, "white"]; for (const s of [-1, 1]) if (off(x, y, s * 105 - 48, -92, s * 105 + 48, 4) < 15 || off(x, y, s * 105 + 48, -92, s * 105 - 48, 4) < 15) return [b, "red"];
     return off(x, y, -80, 130, 80, 130) < 15 ? [b, "white"] : [0.12, "dark"];
   }
-  private seen: { t: number; list: [number, number, number][] } = { t: -1, list: [] };
-  /** The bullets around you at that moment, as big as they are on the screen. */
+  private seen: { t: number; list: [number, number, number, boolean][] } = { t: -1, list: [] };
+  /** The bullets around you at that moment, as big as they are on the screen, and whether one is too new to hurt. */
   private near(t: number, cx: number, cy: number, g: number) {
-    if (this.seen.t !== t) { const list: [number, number, number][] = []; for (const b of this.fight.level.bullets) { if (b.t0 > t) break; if (b.t1 < t) continue; const [x, y] = place(b, t), px = (x - cx) * ZOOM, py = (y - cy) * ZOOM; if (Math.abs(px) < 470 && Math.abs(py) < 470) list.push([px, py, b.r * ZOOM * (g > SHOW - 0.8 && Math.hypot(px, py) < 150 ? 1.4 : 1)]); } this.seen = { t, list }; }
+    if (this.seen.t !== t) { const list: [number, number, number, boolean][] = [], big = 0.4 * Math.min(1, Math.max(0, (g - SHOW + 0.8) / WARN)); for (const b of this.fight.level.bullets) { if (b.t0 > t) break; if (b.t1 < t) continue; const [x, y] = place(b, t), px = (x - cx) * ZOOM, py = (y - cy) * ZOOM; if (Math.abs(px) < 470 && Math.abs(py) < 470) list.push([px, py, b.r * ZOOM * (1 + big * Math.min(1, Math.max(0, (210 - Math.hypot(px, py)) / 60))), (t - b.t0) / SLOW < WARN]); } this.seen = { t, list }; }
     return this.seen.list;
   }
   protected run(dt: number, steer: Steer) {

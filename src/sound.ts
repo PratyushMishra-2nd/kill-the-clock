@@ -59,6 +59,9 @@ type Kind = "wake" | "hit" | "tick" | "bell" | "star" | "boom" | "died" | "rewin
 const vary = (a: number) => 1 - a + Math.random() * a * 2, last: Record<string, number> = {};
 /** True if `what` has not been heard for `gap` seconds. Keeps a busy fight from becoming noise. */
 function rested(what: string, gap: number) { const now = ctx!.currentTime; if (now - (last[what] ?? -9) < gap) return false; last[what] = now; return true; }
+let long: GainNode | null = null;
+/** Cuts off a sound that lasts for a whole scene, when the scene stops early. */
+export function quiet() { if (!long) return; long.gain.setTargetAtTime(0, ctx!.currentTime, 0.04); long = null; }
 export function sound(kind: Kind, power = 0) {
   if (!ready() || !settings.sound) return;
   const rec = (name: string, way?: Way) => sample(ctx!, effects, name, way);
@@ -84,7 +87,7 @@ export function sound(kind: Kind, power = 0) {
     case "whoosh": rec("whoosh", { gain: 1, rate: vary(0.12) }); noise(0, 0.42, 0.5, 900); tone("sine", 900, 90, 0, 0.42, 0.16); break;
     case "impact": rec("boom", { gain: 1.2, rate: 0.75 }); rec("slam", { gain: 1.1, rate: 0.8, at: 0.02 }); tone("sine", 150, 20, 0, 1.6, 0.8); for (const n of [48, 60, 67, 72, 79]) tone("triangle", hz(n), hz(n), 0.13, 1.1, 0.08); break;
     case "heart": rec("heartbeat", { gain: 1.2, rate: 1 + power * 0.5 }) || tone("sine", 72, 38, 0, 0.16, 0.6); tone("sine", 60 + power * 30, 34, 0, 0.18, 0.4); break;
-    case "suck": rec("suck", { gain: 0.7, rate: 1.8 / Math.max(0.4, power) }); tone("triangle", 40, 1300, 0, power, 0.1); for (let i = 0; i < 24; i++) tone("sine", hz(90 - i), hz(96 - i), power * (1 - (1 - i / 24) ** 2), 0.1, 0.05); break;
+    case "suck": quiet(); long = ctx!.createGain(); long.connect(effects); sample(ctx!, long, "suck", { gain: 0.7, rate: 1.8 / Math.max(0.4, power) }); tone("triangle", 40, 1300, 0, power, 0.1, long); for (let i = 0; i < 24; i++) tone("sine", hz(90 - i), hz(96 - i), power * (1 - (1 - i / 24) ** 2), 0.1, 0.05, long); break;
     case "wrench": for (let i = 0; i < 9; i++) noise(i * 0.085, 0.05, 0.4, 2600 - i * 180); rec("gears", { gain: 0.7, rate: 1.2, to: 0.5 }); tone("sawtooth", 420, 48, 0, 1.1, 0.12); break;
     case "paradox": rec("glass", { gain: 0.9, rate: 0.5 }); tone("sine", 1800, 40, 0, 0.9, 0.35); tone("sine", 40, 1800, 0, 0.5, 0.12); noise(0, 0.5, 0.7, 500); break;
     case "window": rec("window", { gain: 0.9 }) || tone("square", 600, 900, 0, 0.1, 0.08); break;

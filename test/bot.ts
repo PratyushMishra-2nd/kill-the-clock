@@ -26,3 +26,5 @@ export function selves(level: number, skill: number, limit = 60, hard = 1) {
   while (f.lives <= limit) { const r = bot(f, skill); lives.push(f.tick / HZ); if (r === "won") return { n: f.lives, lives, f }; f.again(); }
   return { n: Infinity, lives, f };
 }
+/** Plays until the clock is nearly beaten, and stops there. */
+export function brink(level: number, lives = 3) { const f = new Fight(level); f.level.hp = 90; for (;;) { if (f.brink && f.past.length >= lives) return f; bot(f, 0.6, () => f.brink && f.past.length >= lives); if (f.brink && f.past.length >= lives) return f; f.won = false; f.stormed = false; f.me.died = true; f.again(); if (f.past.length >= lives) f.level.hp = 400; } }

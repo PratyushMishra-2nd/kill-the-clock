@@ -98,7 +98,7 @@ export function draw(c: Ctx, f: Fight, s: Scene) {
   f.everyone.forEach((self, i) => {
     const color = self === f.me ? "#fff" : hue(i);
     for (const shot of self.shots) {
-      if (shot.t > t) break;
+      if (shot.t > t) { if (self.back) continue; break; } // a run backwards is stored newest first
       if (shot.hit < t) continue;
       const dx = l.x - shot.x, dy = l.y - shot.y, d = Math.hypot(dx, dy) || 1, k = (shot.back ? shot.hit - t : t - shot.t) * SHOT_SPEED / d, x = shot.x + dx * k, y = shot.y + dy * k;
       if (shot.kind === "rocket" || shot.kind === "drop") { const z = shot.kind === "drop" ? 0.7 : 1; circle(c, x - dx / d * 22 * z, y - dy / d * 22 * z, 9 * z, "#ff9d2e"); circle(c, x - dx / d * 11 * z, y - dy / d * 11 * z, 12 * z, "#ffd45e"); circle(c, x, y, 14 * z, "#fff"); }

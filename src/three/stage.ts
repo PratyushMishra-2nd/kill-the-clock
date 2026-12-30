@@ -4,7 +4,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { INK, LOOKS } from "../boss.ts";
 import { CROWD, GRID, part, type Crown } from "../crown.ts";
 import { floor, hue, orb, stamp, type Scene as Look } from "../draw.ts";
-import { BOSS_R, DROP_TIME, Fight, HAND_R, HZ, LOOP, MID, SAVE, SHOT_SPEED, SIZE, handAngle, killer, place, type Self, YOU } from "../sim.ts";
+import { BOSS_R, DROP_TIME, Fight, HAND_R, HZ, LEVELS, LOOP, MID, SAVE, SHOT_SPEED, SIZE, handAngle, killer, place, type Level, type Self, YOU } from "../sim.ts";
 import { IMPACT, REACH, STOP, dice, type Wall } from "../wall.ts";
 import type { Act } from "../act.ts";
 import { direct, perform, type Direction } from "./acts.ts";
@@ -39,7 +39,7 @@ export class Stage {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(34, 1, 10, 6000);
   base = { from: V(0, 1500, 800), to: V(0, 0, 15) }; from = V(0, 1500, 800); to = V(0, 0, 15); wide = 1;
   /** 1 while time runs backwards, when the light turns cold */ mood = 0;
-  logo: Logo | null = null; /** the clock has just eaten the button, and spits the crumbs */ fed = false; set = new THREE.Group(); built = ""; clock!: Clock; ghost: Clock | null = null; gears: THREE.Object3D[] = []; coins: THREE.Mesh[] = []; demo: Fight | null = null; stand = 0; crownBig = 1;
+  logo: Logo | null = null; /** the clock has just eaten the button, and spits the crumbs */ fed = false; set = new THREE.Group(); built = ""; clock!: Clock; ghost: Clock | null = null; gears: THREE.Object3D[] = []; coins: THREE.Mesh[] = []; demo: Fight | null = null; /** the clock that `demo` was made for */ shown: Level | null = null; stand = 0; crownBig = 1;
   army: Army; beams: THREE.Group[] = []; aura = new THREE.Mesh(new THREE.TorusGeometry(REACH, 2, 8, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffd45e" })); warns: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[] = []; glow = new THREE.PointLight("#ffb74a", 0, 1400, 0.6); sun = new THREE.DirectionalLight("#fff2dc", 1.9);
   bullets: Many; struck: Many; red: Many; gold: Many; shots: Many; rockets: Many; bits: Many; strips: Many; pegs: Many; trail: Many; drops: Many; halos: Many; tails: Many; rings: Many; crowdies: Many; tiles: Many; mine: Many; theirs: Many; motes: Many; horizon = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), new THREE.MeshBasicMaterial({ color: "#ffb35c", side: THREE.BackSide })); prints: Many; danger: Many; lumps: Many; plan: Direction = {}; scraps: Many[]; paint = new Map<string, THREE.Color>(); all: Many[];
   tint = new THREE.Color(); slow = 0; sharp = Math.min(devicePixelRatio || 1, 1.5); size = [1, 1];
@@ -127,7 +127,7 @@ export class Stage {
     this.plan = v.act ? direct(this, v.act, look) : {};
     if (crown) this.battle(crown, look, dt);
     else {
-      if (title) { if (this.demo?.index !== f.index || this.demo.level.name === "You" && this.demo.level.bullets.length !== f.level.bullets.length) this.demo = demo(f.index); f = this.demo; }
+      if (title) { const l = LEVELS[f.index]!; if (!this.demo || this.shown !== l) { this.demo = demo(f.index); this.shown = l; } f = this.demo; }
       this.fight(f, v, title);
     }
     if (v.rubble) this.litter(v.rubble, f.index, ease((SWEPT - v.rubble.age) / 0.7)); this.burst(look); for (const m of this.all) m.done(); this.army.done();
@@ -159,7 +159,7 @@ export class Stage {
       if (!(me && still)) this.army.add(s, i, me ? Math.min(t, f.t) : t, act && !me ? act : l, color, me, nudge?.dx, nudge?.dy);
       if (k < s.x.length && !wall && !act) for (let j = 1; j < 6; j++) { const q = k + (s.back ? j : -j) * 3; if (q >= 0 && q < s.x.length && (s.born ?? 0) <= t) this.trail.add(s.x[q]! - MID, HIGH - 5, s.y[q]! - MID, 11 - j * 1.5, 0, color); }
       if (!act) for (const shot of s.shots) {
-        if (shot.t > t) break; if (shot.hit < t || shot.kind === "storm") continue;
+        if (shot.t > t) { if (s.back) continue; break; } if (shot.hit < t || shot.kind === "storm") continue;
         const dx = l.x - shot.x, dy = l.y - shot.y, d = Math.hypot(dx, dy) || 1, far = (shot.back ? shot.hit - t : t - shot.t) * SHOT_SPEED, x = shot.x + dx / d * far - MID, z = shot.y + dy / d * far - MID, a = -Math.atan2(dy, dx);
         if (shot.kind === "rocket" || shot.kind === "drop") { const z0 = shot.kind === "drop" ? 0.7 : 1, up = HIGH + Math.sin(Math.min(1, far / d) * Math.PI) * 70; [["#ffffff", 14], ["#ffd45e", 12], ["#ff9d2e", 9]].forEach(([c, r], j) => this.rockets.add(x - dx / d * 11 * j, up, z - dy / d * 11 * j, r as number * z0, 0, c as string)); this.halos.add(x, up - 8, z, 120 * z0, 0, "#ff8a2e"); }
         else for (const side of shot.kind === "triple" ? [-10, 0, 10] : [0]) this.shots.add(x - dy / d * side, HIGH + this.stand * far / d * 70, z + dx / d * side, 1, a, color), this.tails.add(x - dy / d * side, HIGH - 3 + this.stand * far / d * 70, z + dx / d * side, 1, a, color);

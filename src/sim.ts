@@ -41,6 +41,8 @@ export interface Self {
 }
 
 const TAU = Math.PI * 2;
+/** The size of an egg. An easy clock keeps all of them, or shards would burst out of nothing. */
+const EGG = 17;
 class Score {
   b: Bullet[] = [];
   /** the clock that fires */
@@ -60,7 +62,7 @@ class Score {
   eggs(from: number, to: number, every: number, shards: number, speed: number) {
     for (let t = from, k = 0; t < to; t += every, k++) {
       const a = k * 2.4 + 0.5, far = 200 + (k % 3) * 60, land = t + 1.6;
-      this.add(t, a, (far - BOSS_R) / 0.9, { hold: far, t1: land, r: 17 });
+      this.add(t, a, (far - BOSS_R) / 0.9, { hold: far, t1: land, r: EGG });
       for (let i = 0; i < shards; i++) this.add(land, i / shards * TAU + k, speed, { ox: this.x + Math.cos(a) * far, oy: this.y + Math.sin(a) * far, r0: 6, r: 10 });
     }
   }
@@ -84,7 +86,7 @@ export const MODES = [{ name: "Easy", hp: 0.65, speed: 0.84, keep: 0.7 }, { name
 /** The same clock for another kind of player. Bullets that stop or come home keep their timing. */
 function tuned(l: Level, hard: number): Level {
   const { hp, speed, keep } = MODES[hard]!; if (hard === 1) return l;
-  return { ...l, hp: Math.round(l.hp * hp), hands: l.hands.map(h => ({ ...h, speed: h.speed * speed })), bullets: l.bullets.filter((_, i) => i * 0.618 % 1 < keep).map(b => b.hold || b.back ? b : { ...b, speed: b.speed * speed, t1: b.t0 + (b.t1 - b.t0) / speed }) };
+  return { ...l, hp: Math.round(l.hp * hp), hands: l.hands.map(h => ({ ...h, speed: h.speed * speed })), bullets: l.bullets.filter((b, i) => b.r === EGG || i * 0.618 % 1 < keep).map(b => b.hold || b.back ? b : { ...b, speed: b.speed * speed, t1: b.t0 + (b.t1 - b.t0) / speed }) };
 }
 const UP = -Math.PI / 2;
 export const LEVELS: Level[] = [
@@ -134,6 +136,8 @@ export function place(b: Bullet, t: number): [number, number] {
 }
 export const handAngle = (h: Hand, t: number) => h.swing ? h.angle + h.swing * Math.sin(h.speed * (t - h.on)) : h.angle + h.speed * (t - h.on);
 
+/** How far a point is from a hand: a bar with flat ends that points along `a`. */
+export function toHand(dx: number, dy: number, a: number, from: number, to: number, half: number) { const c = Math.cos(a), s = Math.sin(a), u = dx * c + dy * s, v = Math.abs(dy * c - dx * s); return Math.hypot(Math.max(0, from - u, u - to), Math.max(0, v - half)); }
 /** What is touching (x, y), if anything. */
 export function killer(l: Level, x: number, y: number, t: number, margin = 0): Bullet | Hand | null {
   for (const b of l.bullets) {
@@ -144,8 +148,7 @@ export function killer(l: Level, x: number, y: number, t: number, margin = 0): B
   }
   for (const h of l.hands) {
     if (t < h.on) continue;
-    const a = handAngle(h, t), dx = x - h.x, dy = y - h.y, along = Math.min(h.length, Math.max(BOSS_R, dx * Math.cos(a) + dy * Math.sin(a)));
-    if (Math.hypot(dx - along * Math.cos(a), dy - along * Math.sin(a)) < HAND_R + ME_R + margin) return h;
+    if (toHand(x - h.x, y - h.y, handAngle(h, t), BOSS_R, h.length, HAND_R) < ME_R + margin) return h;
   }
   return null;
 }
@@ -234,7 +237,7 @@ export class Fight {
   }
 
   /** The clock is about to throw everything it has. Time should stop until `throw`. */
-  get brink() { return this.dir > 0 && !this.stormed && !this.won && !this.me.died && this.t > SAFE && this.tick < TICKS && this.hp() <= this.level.hp * (this.index === TURNER ? BRINK / 2 : BRINK); }
+  get brink() { return this.dir > 0 && !this.stormed && !this.won && !this.me.died && this.t > SAFE && this.tick < TICKS && this.hp() <= this.level.hp * (this.index === TURNER ? BRINK / 2 : this.index === UNDER ? BRINK * 0.75 : BRINK); }
   /** Everything you smashed lands on the clock and takes `part` of its health. The hit is yours, so it happens again in every loop. */
   throw(part = STORM) {
     const t = this.t, m = this.me; this.stormed = true;

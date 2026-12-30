@@ -16,7 +16,7 @@ import { Fight, HZ, LEVELS, LOOP, MID, SIZE, YOU, killer, mine, place, type Bull
 import { Rubble, SWEPT } from "./rubble.ts";
 import { Futures, Save } from "./save.ts";
 import { set, settings } from "./settings.ts";
-import { STEP, play, sound, toggleSound, voice, volumes, yalp } from "./sound.ts";
+import { STEP, play, quiet, sound, toggleSound, voice, volumes, yalp } from "./sound.ts";
 import { Wreck } from "./wreck.ts";
 import { DASH, IMPACT, STOP, Wall } from "./wall.ts";
 import type { Stage } from "./three/stage.ts";
@@ -63,16 +63,18 @@ window.addEventListener("resize", resize); resize();
 
 /** Shows only the buttons that make sense right now. */
 function buttons() {
-  $("corner").hidden = mode === "bite"; $("pause").hidden = mode === "title"; $("paused").hidden = !paused; $("after").hidden = mode !== "won";
-  if (mode === "won" && fight.index === TWINS - 1 && !beaten(TWINS)) $("after").hidden = true; // nothing to press: it is not over
+  $("corner").hidden = mode === "bite"; $("pause").hidden = mode === "title" || mode === "won" && !looming(); $("paused").hidden = !paused; $("after").hidden = mode !== "won";
+  if (looming()) $("after").hidden = true; // nothing to press: it is not over
   if (mode === "won") $("next").textContent = fight.index >= LAST ? "Take the crown" : `Next: ${LEVELS[fight.index + 1]!.name}`;
 }
-function begin() { mode = "play"; bite = null; ending = null; rubble = null; act?.end(); act = null; wall = null; crown = null; clock = 0; owed = 0; view = 0; hpSeen = fight.level.hp; stepSeen = -1; killedBy = null; fx.clear(); buttons(); }
+function begin() { quiet(); mode = "play"; bite = null; ending = null; rubble = null; act?.end(); act = null; wall = null; crown = null; clock = 0; owed = 0; view = 0; hpSeen = fight.level.hp; stepSeen = -1; killedBy = null; fx.clear(); buttons(); }
 function start(level: number) { landing = mode === "title" || mode === "bite"; best = bests[settings.hard]!; fight = new Fight(level, settings.hard); hurt = shake = 0; target = null; paused = false; countdown = 0; begin(); }
-function home() { mode = "title"; bite = null; ending = null; rubble = null; act?.end(); act = null; wall = null; crown = null; clock = 0; paused = false; countdown = 0; best = bests[settings.hard]!; fight = new Fight(open(), settings.hard); view = 0; hurt = shake = 0; fx.clear(); buttons(); }
+function home() { quiet(); mode = "title"; bite = null; ending = null; rubble = null; act?.end(); act = null; wall = null; crown = null; clock = 0; paused = false; countdown = 0; best = bests[settings.hard]!; fight = new Fight(open(), settings.hard); view = 0; hurt = shake = 0; fx.clear(); buttons(); }
 /** Play was pressed: the first time, the clock on the title answers by itself. */
 function go() { const i = open(); if (!stage || calm || bitten.has(i)) return start(i); bitten.add(i); mode = "bite"; clock = 0; bite = new Bite(i, fx, bump); buttons(); }
-function pause() { if (paused || !["play", "wall", "act", "turn", "dead", "rewind", "crown"].includes(mode)) return; paused = true; countdown = 0; held.clear(); finger = null; buttons(); $("resume").focus(); }
+/** Midnight is beaten for the first time, and the next fight will start by itself. */
+const looming = () => mode === "won" && fight.index === TWINS - 1 && !beaten(TWINS);
+function pause() { if (paused || !["play", "wall", "act", "turn", "dead", "rewind", "crown", "finish", "twist"].includes(mode) && !looming()) return; paused = true; quiet(); countdown = 0; held.clear(); finger = null; buttons(); $("resume").focus(); }
 function resume() { if (!paused) return; paused = false; countdown = 1.5; if (touch) target = null; buttons(); }
 function next() { if (fight.index >= LAST) { mode = "crown"; clock = 0; stepSeen = -1; fx.clear(); target = null; crown = new Crown(lives(), fx); sound("bell"); buttons(); } else start(fight.index + 1); }
 function press(p?: { x: number; y: number }) { // on the canvas, or Space and Enter
@@ -81,9 +83,9 @@ function press(p?: { x: number; y: number }) { // on the canvas, or Space and En
     const i = p && Math.abs(p.y - PICK_Y) < 80 ? LEVELS.findIndex((_, i) => i < shown() && Math.abs(p.x - pickX(i, shown())) < 54) : -1;
     if (i < 0 || (i === open() && !beaten(i))) go(); else if (i <= open()) start(i);
   } else if (mode === "bite") { if (clock > 0.5) start(fight.index); }
+  else if (paused) resume();
   else if (mode === "act") act!.press();
   else if (ending && clock > 1) ending.clock = Math.max(ending.clock, 5); // seen it: get to the bang
-  else if (paused) resume();
   else if (mode === "crown" && crown!.after > ZOOM) home();
 }
 
@@ -142,9 +144,10 @@ for (const k of ["music", "effects", "shake"] as const) {
 for (const i of [0, 1, 2]) $(`hard${i}`).addEventListener("change", () => { set({ hard: i }); if (mode === "title") home(); showSettings(); sound("pick"); });
 document.addEventListener("fullscreenchange", () => { if (!$("settings").hidden) showSettings(); });
 function full() { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen?.().catch(() => { status.textContent = "This browser does not allow full screen here."; }); }
+function restart() { if (mode === "crown") { paused = false; next(); } else start(fight.index); }
 const click = (id: string, f: () => void) => $(id).addEventListener("click", () => { sound("press"); $(id).blur(); f(); });
-click("settle", openSettings); click("settle2", openSettings); click("settled", closeSettings); click("full", full); click("restart", () => { $("settings").hidden = true; if (mode === "crown") { paused = false; next(); } else start(fight.index); });
-click("pause", () => paused ? resume() : pause()); click("resume", resume); click("retry", () => start(fight.index)); click("clocks", home);
+click("settle", openSettings); click("settle2", openSettings); click("settled", closeSettings); click("full", full); click("restart", () => { $("settings").hidden = true; restart(); });
+click("pause", () => paused ? resume() : pause()); click("resume", resume); click("retry", restart); click("clocks", home);
 click("fewer", () => start(fight.index)); click("next", next); click("save", save);
 
 function save() {
@@ -179,8 +182,8 @@ function show(from: number, to: number, back = false) {
   fight.everyone.forEach((s, i) => {
     const me = s === fight.me, color = me ? "#fff" : hue(i), within = (t: number) => t > from && t <= to;
     for (const shot of s.shots) {
-      if (shot.t > to) break;
-      if (!within(shot.hit)) continue;
+      if (shot.t > to) { if (s.back) continue; break; }
+      if (!within(back && shot.back ? shot.t : shot.hit)) continue; // backwards, a shot lands at its earliest moment
       const far = Math.hypot(shot.y - cy, shot.x - cx), a = Math.atan2(shot.y - cy, shot.x - cx), x = cx + Math.cos(a) * 80, y = cy + Math.sin(a) * 80;
       if (shot.kind === "storm") { if (!me) slam(); continue; }
       if (shot.kind === "rocket" || shot.kind === "drop") { const big = shot.kind === "rocket"; fx.ring(cx, cy, big ? 230 : 170, "#ff9d2e"); fx.burst(x, y, big ? 40 : 22, ["#fff", "#ffd45e", "#ff9d2e"], 420); if (me) fx.pop(x, y, big ? "Boom!" : "Avenged!"); bump(me ? 0.7 : 0.18); hurt = 1; sound("boom"); }
@@ -275,7 +278,7 @@ function update(dt: number) {
     if (now === "over") { wall = null; mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
   } else if (mode === "act") {
     const a = act!; a.update(dt, steer);
-    if (a.lost) { act = null; fight.fall(); end("died", a.x, a.y); }
+    if (a.lost) { quiet(); act = null; fight.fall(); end("died", a.x, a.y); }
     else if (a.over) { a.end(); act = null; if (a instanceof Wreck) { rubble = a.rubble; rubble.age = 0; mode = "won"; clock = 0; sound("won"); buttons(); return; } if (fight.won) { mode = "play"; end("won"); return; } if (a instanceof Floor) { fight.open(a.part); slam(); } else if (a.part) { fight.throw(a.part); slam(); } mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
   } else if (mode === "turn") { if (clock > TWIRL) { fight.turn(); mode = "play"; clock = 9; if (touch) target = null; } }
   else if (mode === "bite") { bite!.update(dt); if (bite!.over) start(fight.index); }
@@ -297,7 +300,7 @@ function update(dt: number) {
     ending?.update(dt);
     if (ending ? ending.over : clock > slow + 0.3) { ending = null; if (stage && fight.index === LAST) { mode = "act"; clock = 0; view = fight.t; act = new Wreck(fight, fx, bump); smash(); return; } if (stage) { rubble = new Rubble(1800, fight.level.x - MID, fight.level.y - MID); } mode = "won"; clock = 0; view = fight.t; smash(); buttons(); }
   } else if (mode === "won") {
-    if (fight.index === TWINS - 1 && !beaten(TWINS) && clock > 2.6) { mode = "twist"; clock = 0; buttons(); return; }
+    if (looming() && clock > 2.6) { mode = "twist"; clock = 0; buttons(); return; }
     const got = earned(fight.index, fight.lives), due = Math.min(got, Math.floor((clock - 0.5) / 0.35) + 1);
     if (due > starsShown) { starsShown = due; bump(0.35); sound("star", due); }
     // After the bang, the winning loop plays again behind the score.

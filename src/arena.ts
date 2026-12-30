@@ -2,7 +2,7 @@
 import { Act, ease, type At, type Steer } from "./act.ts";
 import { hue, words, type Ctx } from "./draw.ts";
 import type { Fx } from "./fx.ts";
-import { HAND_R, HZ, ME_R, MID, type Fight } from "./sim.ts";
+import { HAND_R, HZ, ME_R, MID, toHand, type Fight } from "./sim.ts";
 import { sound, voice } from "./sound.ts";
 
 export const FEAR = 1.9, WAKE = 2, SWEEP = 12, DROP = 2.1;
@@ -41,7 +41,7 @@ export class Floor extends Act {
   /** True if a hand or a bullet is on you. */
   hit() {
     if (this.hot.some(b => this.touches(b.x, b.y, EGG))) return true; const dx = this.x - MID, dy = this.y - MID;
-    return this.hands.some((a, i) => { const c = Math.cos(a), s = Math.sin(a), along = Math.max(0, Math.min(i ? SHORT : LONG, dx * c + dy * s)); return Math.hypot(dx - along * c, dy - along * s) < HAND_R * WIDE + ME_R; });
+    return this.hands.some((a, i) => toHand(dx, dy, a, 0, i ? SHORT : LONG, HAND_R * WIDE) < ME_R);
   }
   override say(c: Ctx, _at: At) {
     if (this.phase === "fear" && this.clock > 0.3) words(c, "Why is he scared?", [], 130, 80);

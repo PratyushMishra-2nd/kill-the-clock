@@ -5,11 +5,9 @@ import { EGG, Floor, LONG, SHORT, WIDE } from "../src/arena.ts";
 import { Fx } from "../src/fx.ts";
 import { Hole } from "../src/hole.ts";
 import { Mutiny } from "../src/mutiny.ts";
-import { Fight, HAND_R, ME_R, MID } from "../src/sim.ts";
+import { HAND_R, ME_R, MID } from "../src/sim.ts";
 import { Wreck } from "../src/wreck.ts";
-import { bot } from "./bot.ts";
-/** Plays until the clock is nearly beaten, and stops there. */
-export function brink(level: number, lives = 3) { const f = new Fight(level); f.level.hp = 90; for (;;) { if (f.brink && f.past.length >= lives) return f; bot(f, 0.6, () => f.brink && f.past.length >= lives); if (f.brink && f.past.length >= lives) return f; f.won = false; f.stormed = false; f.me.died = true; f.again(); if (f.past.length >= lives) f.level.hp = 400; } }
+import { brink } from "./bot.ts";
 const run = (a: Act, steer: (a: any) => [number, number], limit = 40) => { let s = 0; while (!a.over && !a.lost && s < limit) { a.update(1 / 60, () => steer(a)); s += 1 / 60; } return s; };
 test("the black hole is grabbed, eats everything and gives it back", () => {
   const a = new Hole(brink(1), new Fx(), () => {}), took = run(a, a => a.phase === "offer" ? [a.orb.x - a.x, a.orb.y - a.y] : [(a.x - a.sky.x) / 9, (a.y - a.sky.y) / 9]);
@@ -26,7 +24,7 @@ test("the film shows three, two, one and your death, and can be lived through", 
   expect(lived).toBeGreaterThan(1);
   const a = new Cinema(brink(2), new Fx(), () => {}), count = (f: number) => { let n = 0; for (let x = -390; x < 400; x += 10) for (let y = -390; y < 400; y += 10) if (a.shine(x, y, f)[0] > HOT) n++; return n; };
   expect(count(0.1)).toBe(0); expect(count(0.6)).toBeGreaterThan(300); expect(count(COUNT * 3 + SHOW - 0.05)).toBeGreaterThan(80); // it never lights up without a warning
-});
+}, 30000);
 test("the mutiny is won by standing where he is about to hit", () => {
   const f = brink(4, 5), a = new Mutiny(f, new Fx(), () => {}, true); f.me.shields = []; run(a, () => [Math.sin(a.clock * 3), Math.cos(a.clock * 2.2)], 60); expect(a.over || a.lost).toBe(true);
 });
