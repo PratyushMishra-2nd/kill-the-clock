@@ -61,7 +61,7 @@ function hero(c: Ctx, s: Self, i: number, t: number, me: boolean, at: { x: numbe
 }
 
 /** Quiet shapes near the edge that give each arena a place. */
-function floor(c: Ctx, i: number, color: string) {
+export function floor(c: Ctx, i: number, color: string) {
   c.strokeStyle = c.fillStyle = color; c.lineWidth = 5; c.lineCap = c.lineJoin = "round";
   if (i === 4) { for (let y = 50; y < SIZE; y += 100) { c.beginPath(); c.moveTo(0, y); c.lineTo(SIZE, y); for (let x = (y % 200) * 1.7 + 40; x < SIZE; x += 330) { c.moveTo(x, y); c.lineTo(x, y + 100); } c.stroke(); } return; }
   for (let n = 0; n < 34; n++) {

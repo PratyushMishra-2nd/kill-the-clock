@@ -15,8 +15,8 @@ export class Wall {
   x: number; y: number;
   readonly n: number;
   lit = 0;
-  private xy: Float32Array; private hit: Float32Array; private from: Uint32Array; private bits: Float32Array; private you: Float32Array;
-  private owed = 0; private gold: number; private pics?: CanvasImageSource[];
+  readonly xy: Float32Array; readonly hit: Float32Array; readonly from: Uint32Array; readonly bits: Float32Array; readonly you: Float32Array; readonly gold: number;
+  private owed = 0; private pics?: CanvasImageSource[];
   constructor(readonly level: Level, readonly x0: number, readonly y0: number) {
     this.x = x0; this.y = y0;
     const spots: number[] = [], clocks = level.ghost ? [level, level.ghost] : [level], free = (x: number, y: number) => clocks.every(o => Math.hypot(x - o.x, y - o.y) > BOSS_R + 14);
@@ -92,7 +92,10 @@ export class Wall {
       if (phase === "wait") { c.strokeStyle = "#ffd45e"; c.lineWidth = 4; c.beginPath(); c.arc(xy[this.gold * 2]!, xy[this.gold * 2 + 1]!, 17 + (clock * 1.4 % 1) * 24, 0, 7); c.globalAlpha = 1 - clock * 1.4 % 1; c.stroke(); c.globalAlpha = 1; }
     }
     c.restore();
-    if (phase === "wait" && clock > 0.3) words(c, "Touch one.", [], this.y0 < 300 ? 640 : 170, 84);
+    this.say(c);
+  }
+  say(c: Ctx, low = false) {
+    if (this.phase === "wait" && this.clock > 0.3) words(c, "Touch one.", [], low || this.y0 < 300 ? (low ? 735 : 640) : 170, 84);
   }
 }
 /** Points that fill a giant you: round, with two eyes and a smile left open. */

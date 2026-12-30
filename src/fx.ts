@@ -27,9 +27,10 @@ export class Fx {
       c.restore();
     }
   }
-  words(c: Ctx) {
+  /** `at` says where an arena point is on the canvas. */
+  words(c: Ctx, at = (x: number, y: number): [number, number] => [x, y]) {
     c.textAlign = "center"; c.lineJoin = "round"; c.font = '30px "Lilita One", sans-serif';
-    for (const p of this.pops) { c.globalAlpha = Math.min(1, (1 - p.age) * 3); c.strokeStyle = "#160a24"; c.lineWidth = 9; c.strokeText(p.text, p.x, p.y - 34 - p.age * 40); c.fillStyle = "#fff"; c.fillText(p.text, p.x, p.y - 34 - p.age * 40); }
+    for (const p of this.pops) { const [x, y] = at(p.x, p.y); c.globalAlpha = Math.min(1, (1 - p.age) * 3); c.strokeStyle = "#160a24"; c.lineWidth = 9; c.strokeText(p.text, x, y - 34 - p.age * 40); c.fillStyle = "#fff"; c.fillText(p.text, x, y - 34 - p.age * 40); }
     c.globalAlpha = 1;
   }
 }

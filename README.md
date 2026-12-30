@@ -6,7 +6,8 @@ Seven clocks, and an ending. Every life you play is kept on your device, because
 
 ## Run it
 
-- `bun install`, then `bun run build`: writes `dist/index.html`, one offline file. Open it in a browser.
+- `bun install`, then `bun run build`: writes two offline files to open in a browser. `dist/index.html` is the game. `dist/3d.html` is a trial with the first clock in 3D.
+- `bun tools/serve.ts`: serves both on this computer. Add `?weak` for a first clock that is nearly dead.
 - `bun test`: checks replays, movement, every scene, and that every clock can be beaten.
 - `bun tools/balance.ts`: how many selves bots of different skill need.
 - `bun tools/shot.ts`: draws still pictures of every scene into `dist`.

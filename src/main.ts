@@ -1,5 +1,5 @@
 import { Crown, ZOOM } from "./crown.ts";
-import { PICK_Y, draw, hue, pickX, stars, title, words, type Ctx } from "./draw.ts";
+import { PICK_Y, draw, hue, pickX, stars, title, words, type Ctx, type Scene } from "./draw.ts";
 import { INK, LOOKS, boss } from "./boss.ts";
 import { Fx } from "./fx.ts";
 import { keep, lives } from "./life.ts";
@@ -7,6 +7,7 @@ import { PIC, portrait } from "./portrait.ts";
 import { Fight, HZ, LEVELS, LOOP, MID, SIZE, killer, place, type Bullet, type Hand, type OrbKind } from "./sim.ts";
 import { STEP, play, sound, toggleSound } from "./sound.ts";
 import { Wall } from "./wall.ts";
+import type { Stage } from "./three/stage.ts";
 
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const canvas = document.querySelector("canvas")!, c = canvas.getContext("2d") as Ctx, status = $("status");
@@ -24,6 +25,10 @@ try { crowned = localStorage.getItem(CROWNED) === "1"; } catch { /* storage may 
 const shown = () => open() === TWINS ? LEVELS.length : TWINS;
 const open = () => { const i = best.indexOf(0); return i < 0 ? LAST : i; };
 const earned = (i: number, n: number) => !n ? 0 : n <= LEVELS[i]!.stars[0] ? 3 : n <= LEVELS[i]!.stars[1] ? 2 : 1;
+let stage: Stage | null = null; // only the 3D page sets makeStage
+try { stage = (globalThis as { makeStage?: () => Stage }).makeStage?.() ?? null; } catch { /* no WebGL: draw it flat */ }
+/** The first clock is the only solid one so far. */
+const solid = () => mode !== "title" && mode !== "crown" && fight.index === 0 ? stage : null;
 let scale = 1, ox = 0, oy = 0;
 const held = new Set<string>();
 let target: { x: number; y: number } | null = null, finger: { id: number; x: number; y: number } | null = null, touch = false;
@@ -31,7 +36,7 @@ let target: { x: number; y: number } | null = null, finger: { id: number; x: num
 function resize() {
   const d = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
   canvas.width = w * d; canvas.height = h * d;
-  scale = Math.min((w - 16) / SIZE, (h - 16) / SIZE); ox = (w - SIZE * scale) / 2; oy = (h - SIZE * scale) / 2;
+  scale = Math.min((w - 16) / SIZE, (h - 16) / SIZE); ox = (w - SIZE * scale) / 2; oy = (h - SIZE * scale) / 2; stage?.resize(w, h);
 }
 window.addEventListener("resize", resize); resize();
 
@@ -56,7 +61,7 @@ function press(p?: { x: number; y: number }) { // on the canvas, or Space and En
   else if (mode === "crown" && crown!.after > ZOOM) home();
 }
 
-const at = (e: PointerEvent) => ({ x: (e.clientX - ox) / scale, y: (e.clientY - oy) / scale });
+const at = (e: PointerEvent) => solid()?.pick(e.clientX, e.clientY) ?? ({ x: (e.clientX - ox) / scale, y: (e.clientY - oy) / scale });
 canvas.addEventListener("pointerdown", e => {
   const p = at(e), playing = mode === "play" && !paused; touch = e.pointerType !== "mouse"; press(p);
   if (mode === "crown") target = p;
@@ -166,7 +171,7 @@ function end(r: "died" | "time" | "won") {
 
 function update(dt: number) {
   if (paused) return;
-  if (countdown > 0) { const was = Math.ceil(countdown * 2); countdown -= dt; if (Math.ceil(countdown * 2) !== was) sound("tick"); return; }
+  if (countdown > 0) { const was = Math.ceil(countdown * 2); countdown -= dt; fx.update(dt); hurt = Math.max(0, hurt - dt * 7); shake = Math.max(0, shake - dt * 2.2); if (Math.ceil(countdown * 2) !== was) sound("tick"); return; }
   clock += dt; hurt = Math.max(0, hurt - dt * 7); shake = Math.max(0, shake - dt * 2.2);
   fx.update(dt, mode === "won" ? 420 : 0);
   // The first rewind is slow because it teaches the game. Later ones get out of the way.
@@ -225,9 +230,12 @@ function gears(w: number, h: number, color: string, t: number) {
     c.beginPath(); c.arc(0, 0, r, 0, 7); c.arc(0, 0, r * 0.45, 0, 7, true); c.fill(); c.restore();
   }
 }
-function paint(now: number) {
+function paint(now: number, dt: number) {
   const d = canvas.width / innerWidth, look = LOOKS[fight.index]!, i = fight.index, n = fight.everyone.length, gone = mode === "won" && view >= fight.t;
-  c.setTransform(d, 0, 0, d, 0, 0); c.fillStyle = look.back; c.fillRect(0, 0, innerWidth, innerHeight); gears(innerWidth, innerHeight, look.arena, calm ? 0 : now / 1000);
+  const deep = solid(), on = (x: number, y: number): [number, number] => { if (!deep) return [x, y]; const [px, py] = deep.project(x, y); return [(px - ox) / scale, (py - oy) / scale]; };
+  c.setTransform(d, 0, 0, d, 0, 0); stage?.show(!!deep);
+  if (deep) c.clearRect(0, 0, innerWidth, innerHeight);
+  else { c.fillStyle = look.back; c.fillRect(0, 0, innerWidth, innerHeight); } if (!deep) gears(innerWidth, innerHeight, look.arena, calm ? 0 : now / 1000);
   c.setTransform(d * scale, 0, 0, d * scale, d * ox, d * oy);
   if (mode === "crown") {
     c.save(); if (!calm) c.translate(Math.sin(now / 11) * shake * 12, Math.cos(now / 13) * shake * 12); crown!.draw(c, calm); c.restore();
@@ -236,8 +244,9 @@ function paint(now: number) {
     return;
   }
   const twist = mode === "twist", m = fight.me;
-  draw(c, fight, { wall: wall ? { dx: wall.x - m.x.at(-1)!, dy: wall.y - m.y.at(-1)! } : undefined, alone: twist, t: twist ? Math.max(0, fight.t - Math.max(0, clock - 1.5) * 5) : Math.min(view, fight.t), hurt, shake, dead: mode === "dead", rewinding: mode === "rewind" || (twist && clock > 1.5), calm, title: mode === "title", gone, fx, killer: killedBy, crack: mode === "finish" ? Math.min(1, clock / 1.4) : 0 });
-  if (wall) { wall.draw(c, calm); }
+  const scene: Scene = { wall: wall ? { dx: wall.x - m.x.at(-1)!, dy: wall.y - m.y.at(-1)! } : undefined, alone: twist, t: twist ? Math.max(0, fight.t - Math.max(0, clock - 1.5) * 5) : Math.min(view, fight.t), hurt, shake, dead: mode === "dead", rewinding: mode === "rewind" || (twist && clock > 1.5), calm, title: mode === "title", gone, fx, killer: killedBy, crack: mode === "finish" ? Math.min(1, clock / 1.4) : 0 };
+  if (deep) { deep.render(fight, { look: scene, dt: paused ? 0 : dt, mode, clock, wall }); fx.words(c, on); } else draw(c, fight, scene);
+  if (wall) { if (deep) wall.say(c, true); else wall.draw(c, calm); }
   if (twist) { // it comes back, and it is not alone
     const k = Math.min(1, Math.max(0, (clock - 3.2) / 0.9)), apart = k * k * (3 - 2 * k) * 170, up = Math.min(1, Math.max(0, clock - 1.5) * 2);
     if (up) { c.globalAlpha = up * 0.45; boss(c, 6, MID - apart, MID, 1, 0, fight.t, 0); c.globalAlpha = up; boss(c, 6, MID + apart, MID, 1, 1, 0, 0); c.globalAlpha = 1; words(c, "You killed me. Good.", clock > 3.2 ? ["One more of me is coming."] : [], 150, 70); }
@@ -251,7 +260,7 @@ function paint(now: number) {
     if (n === 1) { const [three] = LEVELS[i]!.stars; words(c, i ? LEVELS[i]!.name : "", i ? [] : ["Move to dodge. You shoot by yourself."], i ? 180 : 100, 76); if (i || best[0]) { stars(c, 3, MID - 82, 228, 15, 36); c.textAlign = "left"; c.font = '32px "Lilita One", sans-serif'; c.strokeText(`${three} of you`, MID - 10, 239); c.fillStyle = "#ffd98a"; c.fillText(`${three} of you`, MID - 10, 239); } }
     else words(c, fight.promise >= fight.level.hp ? "Just survive!" : `${n} of you now`, n === 2 ? ["White: what past you will hit."] : [], 170, 56);
     const past = fight.past[0], k = Math.min(Math.round(view * HZ), (past?.x.length ?? 1) - 1);
-    if (n === 2 && past) { const x = past.x[k]!, y = past.y[k]!; c.textAlign = "center"; c.font = '30px "Lilita One", sans-serif'; c.lineWidth = 9; c.strokeText("Past you", x, y - 40); c.fillStyle = hue(0); c.fillText("Past you", x, y - 40); }
+    if (n === 2 && past) { const [x, y] = on(past.x[k]!, past.y[k]!); c.textAlign = "center"; c.font = '30px "Lilita One", sans-serif'; c.lineWidth = 9; c.strokeText("Past you", x, y - 40); c.fillStyle = hue(0); c.fillText("Past you", x, y - 40); }
   }
   if (mode === "dead") words(c, ended === "died" ? "You died. Good." : "You survived!", [ended === "died" ? "One more of you is coming." : "All 20 seconds join the army."], 170, 60);
   if (mode === "won") {
@@ -265,6 +274,6 @@ function paint(now: number) {
 
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
-  update(dt); paint(now); requestAnimationFrame(frame);
+  update(dt); paint(now, dt); requestAnimationFrame(frame);
 }
 home(); void document.fonts?.load('40px "Lilita One"'); requestAnimationFrame(frame);
