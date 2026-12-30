@@ -9,6 +9,7 @@ import { IMPACT, REACH, STOP, dice, type Wall } from "../wall.ts";
 import type { Act } from "../act.ts";
 import { direct, perform, type Direction } from "./acts.ts";
 import { Army, extra } from "./army.ts";
+import { around } from "./props.ts";
 import { Clock } from "./clock.ts";
 import { BACK, LANDED, type Home } from "../home.ts";
 import type { Rubble } from "../rubble.ts";
@@ -104,19 +105,11 @@ export class Stage {
       const g = new THREE.Shape(Array.from({ length: 48 }, (_, i) => { const a = i / 48 * TAU, k = i % 4 < 2 ? r : r * 0.82; return new THREE.Vector2(Math.cos(a) * k, Math.sin(a) * k); })); g.holes.push(new THREE.Path().absarc(0, 0, r * 0.4, 0, 7, true));
       const m = new THREE.Mesh(new THREE.ExtrudeGeometry(g, { depth: 40, bevelSize: 5, bevelThickness: 5, bevelSegments: 2 }).rotateX(Math.PI / 2), flat({ color: look.arena })); m.position.set(x, -190, z); m.userData.turn = d; this.set.add(m); return m;
     });
-    this.around(index);
+    around(this.set, index);
     this.coins = new Fight(index).level.orbs.map(o => {
       const t = new THREE.CanvasTexture(stamp(128, c => { c.scale(2.4, 2.4); orb(c, o.kind, 0, 0, 0); }) as HTMLCanvasElement); t.colorSpace = THREE.SRGBColorSpace; const edge = solid("#fff", 0.3), face = new THREE.MeshStandardMaterial({ map: t, roughness: 0.4 }), m = new THREE.Mesh(new THREE.CylinderGeometry(25, 25, 9, 32), [edge, face, face]); m.castShadow = true; m.rotation.y = Math.PI / 2; this.set.add(m); return m;
     });
     if (!first) this.from.set(0, 2900 * this.wide, 700); // drop in from above
-  }
-  /** What lies around each arena. */
-  around(i: number) {
-    const cone = (r: number, h: number, y: number) => new THREE.ConeGeometry(r, h, 9).translate(0, y, 0), book = (w: number, y: number, x: number) => new THREE.BoxGeometry(w, 20, 64).rotateY(x).translate(x * 20, y, 0);
-    const shape = i === 0 ? join([new THREE.TorusGeometry(34, 13, 8, 9).rotateX(Math.PI / 2), "#6b2f86"]) : i === 1 ? join([cone(46, 80, 60), "#2c7a5f"], [cone(36, 70, 105), "#379670"], [new THREE.CylinderGeometry(9, 9, 40, 8), "#7a4420"]) : i === 2 ? join([new THREE.BoxGeometry(48, 48, 48), "#2b5fa8"], [new THREE.BoxGeometry(24, 52, 24), "#4ff0c0"])
-      : i === 3 ? join([new THREE.OctahedronGeometry(38).scale(0.7, 1.2, 0.7), "#a8456a"]) : i === 4 ? join([book(90, 0, 0.2), "#8a4a2a"], [book(80, 21, -0.3), "#c08a4a"], [book(84, 42, 0.1), "#5e3420"]) : join([new THREE.OctahedronGeometry(9), "#ffffff"]);
-    const night = i > 4, n = night ? 260 : 60, m = new Many(this.set, shape, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: night ? "#b9a8ff" : "#000", emissiveIntensity: 0.9 }), n); m.start();
-    for (let k = 0; k < n; k++) { const a = k * 2.39996, r = night ? 560 + (k * 97) % 1900 : 600 + (k * 71) % 760; m.add(Math.cos(a) * r, night ? -500 + (k * 53) % 480 : -130 - (k * 37) % 90, Math.sin(a) * r, 0.6 + (k * 0.618 % 1) * 0.9, k); } m.done();
   }
 
   render(f: Fight, v: Frame) {
