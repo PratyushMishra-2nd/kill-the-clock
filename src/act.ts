@@ -38,4 +38,8 @@ export abstract class Act {
   update(dt: number, steer: Steer) { this.clock += dt; this.safe = Math.max(0, this.safe - dt); this.run(dt, steer); }
   protected abstract run(dt: number, steer: Steer): void;
   say(_c: Ctx, _at: At) { /* most acts explain themselves */ }
+  /** A click, or Space or Enter. */
+  press() { /* most acts need none */ }
+  /** Puts away anything that would outlive the act. */
+  end() { /* usually nothing */ }
 }

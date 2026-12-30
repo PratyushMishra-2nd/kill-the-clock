@@ -38,7 +38,7 @@ export class Mutiny extends Act {
   joined(i: number) { return this.phase === "melt" ? ease((this.clock - dice(i, 3) * 0.7) / 1.1) : 1; }
   protected run(dt: number, steer: Steer) {
     this.time += dt; this.walk(dt, steer, undefined, 112); const { phase, clock } = this;
-    if (phase === "quiet") { if (this.at(0.7, dt) || this.at(1.15, dt)) sound("tick"); if (clock > 1.9) { this.go("melt"); sound("low"); } return; }
+    if (phase === "quiet") { if (clock > 1.9) { this.go("melt"); sound("low"); } return; }
     this.selves = false;
     for (this.owed = Math.min(0.1, this.owed + dt); this.owed >= 1 / HZ; this.owed -= 1 / HZ) {
       const soft = phase === "melt" && clock < 1.4, pull = soft ? 26 : 210, drag = soft ? 0.9 : 0.8;
@@ -48,7 +48,7 @@ export class Mutiny extends Act {
     if (phase === "melt") { if (this.at(1.3, dt)) { sound("slam"); this.bump(0.9); } if (clock > 1.9) this.go("fight"); }
     if (phase === "fight") this.brawl(dt);
     if (phase === "back") {
-      if (this.at(0.5, dt)) sound("won"); for (const t of [0.7, 0.85, 1, 1.15, 1.3]) if (this.at(t, dt)) { sound("boom"); this.bump(0.5); this.fx.ring(MID, MID, 300 + t * 160, "#ffd45e"); this.fx.burst(MID, MID, 26, ["#fff", "#5ce1e6", "#ffe45c", "#b69cff", "#8cf07a"], 640, { life: 0.7 }); }
+      if (this.at(0.5, dt)) sound("won"); for (const t of [0.7, 0.85, 1, 1.15, 1.3]) if (this.at(t, dt)) { this.bump(0.5); this.fx.ring(MID, MID, 300 + t * 160, "#ffd45e"); this.fx.burst(MID, MID, 26, ["#fff", "#5ce1e6", "#ffe45c", "#b69cff", "#8cf07a"], 640, { life: 0.7 }); }
       if (clock > 2) { this.part = 0.26; this.over = true; }
     }
   }
@@ -58,7 +58,7 @@ export class Mutiny extends Act {
       // It aims for where you are going, but only at places where you have been before.
       const px = this.x + this.vx * 0.4, py = this.y + this.vy * 0.4; let best = 1e9, to = this.hot[0] ?? [MID, 700];
       for (const h of this.hot) { const d = Math.hypot(h[0] - px, h[1] - py) + (Math.hypot(h[0] - MID, h[1] - MID) < 130 ? 400 : 0); if (d < best) { best = d; to = h; } }
-      const left = this.blows.length ? !this.blows[0]!.left : to[0] < MID; this.blows.push({ x: to[0], y: to[1], left, at: this.clock + 0.85, done: false }); this.next = this.clock + 0.95 - this.misses * 0.05; sound("whoosh");
+      const left = this.blows.length ? !this.blows[0]!.left : to[0] < MID; this.blows.push({ x: to[0], y: to[1], left, at: this.clock + 0.85, done: false }); this.next = this.clock + 0.95 - this.misses * 0.05;
     }
     for (const b of this.blows) if (!b.done && this.clock >= b.at) {
       b.done = true; sound("stomp"); this.bump(0.8); this.fx.ring(b.x, b.y, 230, "#fff", 0.5); this.fx.burst(b.x, b.y, 24, ["#fff", "#ffd45e"], 380);

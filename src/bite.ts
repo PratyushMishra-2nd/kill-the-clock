@@ -15,10 +15,8 @@ export class Bite {
   get over() { return this.clock >= LAND; }
   update(dt: number) {
     const was = this.clock, now = this.clock += dt, at = (t: number) => was < t && now >= t, y = MID + SIGN.z;
-    for (const t of [0.35, 0.55, 0.75]) if (at(t)) sound("tick");
-    if (at(RIP)) { sound("crack"); sound("boom"); voice(this.who, "scream"); this.bump(0.8); this.fx.ring(MID, MID, 420, "#fff"); this.fx.burst(MID, MID, 40, ["#ff5d73", "#fff"], 520, { shape: "strip", life: 1, size: 10 }); }
+    if (at(RIP)) { sound("crack"); voice(this.who, "scream"); this.bump(0.8); this.fx.ring(MID, MID, 420, "#fff"); this.fx.burst(MID, MID, 40, ["#ff5d73", "#fff"], 520, { shape: "strip", life: 1, size: 10 }); }
     for (const t of [CHOMP, SWALLOW]) if (at(t)) { sound("chomp"); this.bump(0.9); this.fx.burst(MID, y, 45, ["#ffd45e", "#ffe9a8", "#ffb62e"], 460, { life: 0.8, size: 9 }); }
-    for (const t of [SWALLOW + 0.25, SWALLOW + 0.45, SWALLOW + 0.65]) if (at(t)) sound("munch");
     if (at(LEAP)) voice(this.who, "taunt");
     if (at(LAND)) { sound("slam"); this.bump(1); this.fx.ring(MID, MID, 520, "#fff", 0.7); }
   }

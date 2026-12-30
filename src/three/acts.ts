@@ -1,8 +1,11 @@
 // How each act looks. What happens in it is decided in the act itself.
+import * as THREE from "three";
 import type { Act } from "../act.ts";
 import { INK } from "../boss.ts";
 import { hue, type Scene as Look } from "../draw.ts";
 import { MID } from "../sim.ts";
+import { BODIES, FEED, Hole, OUT } from "../hole.ts";
+import { Escape } from "../escape.ts";
 import { ALL, BODY, FIST, GIANT, HAND, Mutiny } from "../mutiny.ts";
 import { dice } from "../wall.ts";
 import type { Pose } from "./clock.ts";
@@ -10,7 +13,7 @@ import { HIGH, TAU, V, ease } from "./kit.ts";
 import type { Stage } from "./stage.ts";
 
 /** What the camera and the clock should do in this act. */
-export interface Direction { from?: ReturnType<typeof V>; to?: ReturnType<typeof V>; speed?: number; pose?: Partial<Pose>; hideClock?: boolean }
+export interface Direction { from?: ReturnType<typeof V>; to?: ReturnType<typeof V>; speed?: number; pose?: Partial<Pose>; hideClock?: boolean; /** the wall of time around the arena is gone */ bare?: boolean }
 export function direct(s: Stage, a: Act, look: Look): Direction {
   const w = s.wide; void look;
   if (a instanceof Mutiny) {
@@ -18,12 +21,55 @@ export function direct(s: Stage, a: Act, look: Look): Direction {
     if (a.phase === "quiet") return { from: V(0, 700 * w, 760 * w), to: V(0, 0, 0), speed: 2, pose };
     return { from: V(0, 960 * w, 1040 * w), to: V(0, 95, -95), speed: 3, pose };
   }
+  if (a instanceof Hole) {
+    const b = a.ball, X = b.x - MID, Z = b.y - MID, c = a.clock, bare = a.phase === "feed" ? c > 1.6 : a.phase === "dot" || a.phase === "out";
+    const pose = { torn: { x: X, y: b.h - 42, z: Z, k: a.torn }, scream: a.phase === "feed" ? 0.2 + 0.4 * c / FEED : a.phase === "out" ? 0.3 : 0, hp: 0.3, hurt: a.phase === "out" ? 0.6 + Math.sin(c * 40) * 0.4 : 0 };
+    if (a.phase === "offer") return { from: V(X * 0.5, 430 * w, Z * 0.7 + 560 * w), to: V(X * 0.55, 10, Z * 0.7 - 20), speed: 3, pose };
+    if (a.phase === "throw") return { speed: 3, pose };
+    if (a.phase === "feed") { const u = -0.5 + c * 0.13; return { from: V(Math.sin(u) * 1000 * w, (760 - c * 40) * w, Math.cos(u) * 1000 * w), to: V(X * 0.35, 30, Z * 0.35), speed: 2, pose, bare }; }
+    if (a.phase === "dot") return { from: V(X * 1.1, 250 * w, Z + 460 * w), to: V(X, 90, Z), speed: 2.2, pose, bare };
+    return { from: V(X * -0.5, 520 * w, 900 * w), to: V(0, 40, 0), speed: 4, pose, bare };
+  }
+  if (a instanceof Escape) {
+    const { phase, clock } = a; if (phase === "button") return { from: V(0, 420 * w, 700 * w), to: V(0, 20, 60), speed: 3, pose: { hp: 0.01, crack: 0.5, scream: 0.12, hurt: 0.15 } };
+    if (phase === "climb") { const k = ease(clock / 0.55); return { speed: 7, pose: { hp: 0.01, crack: 0.5, scream: 0.6, maw: 1, up: k * k * 1500, size: 1 + k * 1.6 }, hideClock: clock > 0.55 }; }
+    if (phase === "fall") { const k = Math.min(1, clock / 0.7); return { speed: 5, pose: { hp: 0.01, crack: 0.8, size: 0.62 + 0.38 * ease((clock - 0.7) / 0.4), up: 1300 * (1 - k * k), scream: k < 1 ? 0.5 : 0, squash: clock > 0.7 ? 0.5 * Math.exp((0.7 - clock) * 6) : 0 } }; }
+    return { speed: 5, hideClock: true };
+  }
   return {};
 }
 export function perform(s: Stage, a: Act, look: Look) {
   if (a instanceof Mutiny) mutiny(s, a, look.calm);
+  if (a instanceof Escape) escape(s, a);
+  if (a instanceof Hole) hole(s, a);
 }
 
+const FOREST = ["#ff5d73", "#2c7a5f", "#379670", "#5cc08c", "#8fdc8a", "#7a4420", "#a65c2a", "#fff0d0", "#c9793a", "#ffc65c"];
+const colors = new Map<string, THREE.Color>(), paint = (c: string) => { let q = colors.get(c); if (!q) colors.set(c, q = new THREE.Color(c)); return q; };
+function hole(s: Stage, a: Hole) {
+  const b = a.ball, X = b.x - MID, Z = b.y - MID, c = a.clock, { phase } = a; if (b.r <= 0) return;
+  s.lumps.add(X, b.h, Z, b.r, 0, "#000"); s.horizon.visible = true; s.horizon.position.set(X, b.h, Z); s.horizon.scale.setScalar(b.r * 1.07 + 1.5);
+  for (let i = 0; i < 3; i++) s.rings.add(X, b.h, Z, b.r * (1.5 + i * 0.35 + Math.sin(c * 5 + i) * 0.05), 0, s.tint.set(["#ffd9a0", "#ff9d2e", "#b98cff"][i]!).multiplyScalar(0.9 - i * 0.25)); s.halos.add(X, b.h - 6, Z, b.r * 9, 0, phase === "out" ? "#5ce1e6" : "#ff8a3d"); s.halos.add(X, b.h - 8, Z, b.r * 14, 0, "#7a4cff");
+  if (phase === "throw" || phase === "feed") s.danger.add(X, 3, Z, b.r + 12, 0, "#ff5d73");
+  if (phase === "feed") for (let i = 0; i < BODIES; i++) {
+    const x = a.p[i * 4]!; if (x < -9000) continue; const y = a.p[i * 4 + 1]!, vx = a.p[i * 4 + 2]!, vy = a.p[i * 4 + 3]!, d = Math.hypot(x - b.x, y - b.y), v = Math.hypot(vx, vy), you = Math.hypot(x - a.x, y - a.y), up = ease(c / 0.7 - dice(i, 4) * 0.4) * (0.62 + 0.38 * ease((d - 60) / 260)) * ease((you - 34) / 60); if (up <= 0.02) continue; // nothing covers you
+    s.motes.dart(x - MID, HIGH * up + (b.h - HIGH) * Math.exp(-d / 150) + dice(i, 5) * 26 * Math.min(1, d / 200), y - MID, (0.6 + dice(i, 6) * 0.8) * up, 1 + Math.min(7, v / 150), -Math.atan2(vy, vx), paint(FOREST[i % 10]!));
+  }
+  if (phase === "out") { // a river from the hole, once round the clock and in
+    const start = Math.atan2(Z, X), far = Math.hypot(X, Z);
+    for (let i = 0; i < BODIES; i++) {
+      const go = i / BODIES * (OUT - 0.95), k = (c - go) / 0.9; if (k <= 0 || k >= 1) continue;
+      const q = dice(i, 1) * TAU, wide = 10 + Math.sin(k * Math.PI) * 34, r = Math.sqrt(dice(i, 2)) * wide, turn = start + (i % 3) * TAU / 3 * ease(k * 3) + k * k * 5.6, d = far + Math.sin(k * Math.PI) * 90 - (far - 46) * k * k + Math.cos(q) * r, ahead = turn + 0.35 + 0.9 * k;
+      s.motes.dart(Math.cos(turn) * d, Math.max(9, b.h + (52 - b.h) * k - Math.sin(k * Math.PI) * 34 + Math.sin(q) * r * 0.8), Math.sin(turn) * d, 0.75, 4.2, -(ahead + Math.PI / 2), paint(hue(Math.floor(i / 60))));
+    }
+  }
+}
+function escape(s: Stage, a: Escape) {
+  if (a.phase === "button") return;
+  a.crew.forEach((c, i) => { if (c.taken) return; const p = a.spot(i); s.crowdies.add(p.x - MID, HIGH + Math.abs(Math.sin(a.time * 10 + i)) * 5, p.y - MID, 0.86, Math.atan2(a.him.x - p.x, a.him.y - p.y), hue(i)); });
+  for (const b of a.shots) s.shots.add(b.x - MID, HIGH, b.y - MID, 1, -Math.atan2(b.vy, b.vx), b.color), s.tails.add(b.x - MID, HIGH - 3, b.y - MID, 1, -Math.atan2(b.vy, b.vx), b.color);
+  for (const b of a.hot) s.bullets.add(b.x - MID, HIGH, b.y - MID, 11);
+}
 function mutiny(s: Stage, a: Mutiny, calm: boolean) {
   if (a.phase === "quiet") return;
   const glow = a.phase === "fight" ? 0.75 + Math.sin(a.clock * 7) * 0.25 : a.phase === "melt" ? ease(a.clock - 0.9) : Math.max(0, 1 - a.clock * 2);

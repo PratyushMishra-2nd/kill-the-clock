@@ -9,11 +9,11 @@ const PIECES = 10, SEGMENTS = 48, HOP = 130;
 export const YOU = 7;
 const MINE: Look = { arena: "#0f1030", line: "#2a2c66", back: "#070818", body: "#ffc93d", face: "#ffffff", ink: INK };
 interface Piece { o: THREE.Object3D; home: THREE.Vector3; turn: THREE.Quaternion; v: THREE.Vector3; spin: THREE.Vector3; out: THREE.Vector3; from: THREE.Vector3; was: THREE.Quaternion }
-export interface Pose { x: number; z: number; t: number; hp: number; army?: number; hurt?: number; beat?: number; crack?: number; gone?: boolean; scream?: number; stand?: number; size?: number; aim?: number; mend?: number; eyes?: { x: number; z: number }; /** extra height */ up?: number; /** how wide the big mouth is open, 0 to 1 */ maw?: number; /** wide and flat above 0, tall and thin below */ squash?: number }
+export interface Pose { x: number; z: number; t: number; hp: number; army?: number; hurt?: number; beat?: number; crack?: number; gone?: boolean; scream?: number; stand?: number; size?: number; aim?: number; mend?: number; eyes?: { x: number; z: number }; /** extra height */ up?: number; /** how wide the big mouth is open, 0 to 1 */ maw?: number; /** wide and flat above 0, tall and thin below */ squash?: number; /** loose parts fly off towards (x, height, z), as measured from the clock, `k` of the way */ torn?: { x: number; y: number; z: number; k: number } }
 export class Clock {
   readonly group = new THREE.Group();
   private pieces: Piece[] = []; private ring: THREE.InstancedMesh; private hand = new THREE.Group(); private brows: THREE.Object3D[] = []; private eyes: THREE.Object3D[] = []; private calmMouth: THREE.Object3D[] = []; private gasps: THREE.Object3D[] = []; private moving: ((t: number, beat: number, scream: number) => void)[] = [];
-  private face: THREE.MeshStandardMaterial; private blown = -1; private readonly look: Look; private readout?: (left: number) => void; private maw = new THREE.Group();
+  private was = false; private face: THREE.MeshStandardMaterial; private blown = -1; private readonly look: Look; private readout?: (left: number) => void; private maw = new THREE.Group();
   constructor(private readonly index: number, ghost = false) {
     const i = index === 6 ? 5 : index, look = this.look = index === YOU ? MINE : LOOKS[index]!, body = solid(look.body, 0.28, 0.2), ink = solid(INK, 0.5), dark = solid(look.ink, 0.4), wood = (c: string) => solid(c, 0.7), gold = solid("#ffcf4a", 0.22, 0.5);
     this.face = solid(look.face, i === 2 || i === 5 ? 1 : 0.6); if (i === 2 || i === 5) this.face.envMapIntensity = 0.2; body.side = this.face.side = THREE.DoubleSide;
@@ -116,11 +116,13 @@ export class Clock {
     if (this.blown >= 0) { this.blown = -1; this.ring.visible = true; for (const p of this.pieces) p.o.quaternion.copy(p.turn); }
     const worried = hp < 0.35, gap = (1 - hp) * 3 + crack * 12, shiver = hurt * 4 + scream * 9;
     this.pieces.forEach((p, i) => p.o.position.copy(p.home).addScaledVector(p.out, i < PIECES ? gap * (0.5 + (i * 0.618) % 1) : 0));
+    if (s.torn) { const { x, y, z, k } = s.torn; this.pieces.forEach((p, i) => { const q = i < PIECES ? ease(k * 1.3 - 0.3) * 0.12 * (1 + (i * 0.618) % 1) : ease(k * 1.9 - (i * 0.618 % 1) * 0.9), go = q * q; p.o.position.x += (x - p.home.x) * go; p.o.position.z += (z - p.home.z) * go; p.o.position.y += (y - p.home.y) * go; p.o.quaternion.copy(p.turn); if (i >= PIECES) { p.o.rotation.y += q * 9; p.o.scale.setScalar(Math.max(0.02, 1 - go * 0.96)); } }); } else if (this.was) for (const p of this.pieces) { p.o.scale.setScalar(1); p.o.quaternion.copy(p.turn); }
+    this.was = !!s.torn;
     g.position.set(s.x + Math.sin(t * 91) * shiver, 42 * size + scream * 26 + stand * 62 + Math.sin(Math.min(1, stand) * Math.PI) * HOP + up, s.z + Math.cos(t * 77) * shiver); g.scale.setScalar(size * (1 + beat * 0.05 - hurt * 0.03 + scream * 0.18)); if (squash) g.scale.multiply(new THREE.Vector3(1 + squash, 1, 1 - squash)); g.rotation.x = 0.3 + stand * 0.72;
     this.hand.rotation.y = s.aim ?? -t / LOOP * TAU; for (const f of this.moving) f(t, beat, scream); this.readout?.(Math.max(0, LOOP - t));
     // It watches you.
     const ex = s.eyes ? s.eyes.x - s.x : 0, ez = s.eyes ? s.eyes.z - s.z : 0, far = Math.max(60, Math.hypot(ex, ez)); this.eyes.forEach((e, i) => { e.position.x = (i ? 20 : -20) + ex / far * 4.5; e.position.z = -8 + ez / far * 4.5; const blink = t % 3.7 > 3.55 ? 0.15 : 1; e.scale.set(1 + scream * 0.3, 1, blink * (1 + scream * 0.3)); });
-    this.brows.forEach((b, i) => { b.rotation.y = (i ? 1 : -1) * (worried ? -0.35 : 0.42); }); for (const m of this.calmMouth) m.visible = !worried && !scream; for (const m of this.gasps) { m.visible = worried || !!scream; m.scale.setScalar(1 + scream * 0.9); } this.maw.visible = maw > 0.02; this.maw.scale.setScalar(Math.max(0.02, maw)); if (maw > 0.02) for (const m of [...this.calmMouth, ...this.gasps]) m.visible = false;
+    this.brows.forEach((b, i) => { b.rotation.y = (i ? 1 : -1) * (worried ? -0.35 : 0.42); }); for (const m of this.calmMouth) m.visible = !worried && !scream; for (const m of this.gasps) { m.visible = (worried || !!scream) && !(s.torn && s.torn.k > 0.5); m.scale.setScalar(1 + scream * 0.9); } this.maw.visible = maw > 0.02; this.maw.scale.setScalar(Math.max(0.02, maw)); if (maw > 0.02) for (const m of [...this.calmMouth, ...this.gasps]) m.visible = false;
     this.face.emissive.set("#fff"); this.face.emissiveIntensity = hurt * 0.25;
     const c = new THREE.Color(), full = new THREE.Color(this.look.body).lerp(new THREE.Color("#ffffff"), 0.08).getStyle();
     for (let i = 0; i < SEGMENTS; i++) { const k = (i + 0.5) / SEGMENTS; this.ring.setColorAt(i, c.set(k > hp ? "#2f2140" : k > hp - (s.army ?? 0) ? "#ffffff" : worried ? "#ff4a2e" : full)); }

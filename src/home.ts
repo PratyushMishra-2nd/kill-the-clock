@@ -17,10 +17,9 @@ export class Home {
   update(dt: number) {
     const was = this.clock, now = this.clock += dt, at = (t: number) => was < t && now >= t, l = this.level;
     const gap = now < BACK ? 0.62 : 0.62 - this.full * 0.45; if ((this.beats += dt) > gap) { this.beats = 0; sound("heart", this.full); if (now > BACK) this.bump(0.12 + this.full * 0.35); }
-    if (at(GILD)) { sound("gather"); this.fx.ring(l.x, l.y, 700, "#ffd45e", 0.9); }
+    if (at(GILD)) { this.fx.ring(l.x, l.y, 700, "#ffd45e", 0.9); }
     if (at(BACK)) sound("suck", LANDED - BACK);
-    if (at(1.2)) voice(this.who, "taunt"); if (at(3.6)) voice(this.who, "scream");
-    if (at(LANDED)) { sound("hush"); this.fx.ring(l.x, l.y, 200, "#fff", 0.5); }
+    if (at(LANDED)) { this.fx.ring(l.x, l.y, 200, "#fff", 0.5); }
   }
   /** Calls `add` with the place, size and colour (0 red to 1 gold) of every bullet. */
   each(add: (x: number, y: number, size: number, gold: number) => void) {
