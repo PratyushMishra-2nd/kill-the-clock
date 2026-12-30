@@ -8,6 +8,7 @@ import { BODIES, FEED, Hole, OUT } from "../hole.ts";
 import { GILD, Save } from "../save.ts";
 import { BURN, Cinema, DOTS, HOT, PITCH, SIDE, SWALLOW } from "../cinema.ts";
 import { CRUMBLE, OFF, PIECES, Wreck, dots } from "../wreck.ts";
+import { DROP, EGG, FEAR, Floor, LONG, RIM, SHORT, WAKE, WIDE } from "../arena.ts";
 import { Escape } from "../escape.ts";
 import { ALL, BODY, FIST, GIANT, HAND, Mutiny } from "../mutiny.ts";
 import { dice } from "../wall.ts";
@@ -37,6 +38,12 @@ export function direct(s: Stage, a: Act, look: Look): Direction {
     const c = a.clock, away = a.phase === "gather" ? ease((c - 0.2) / 0.9) : a.phase === "swallow" ? 1 - ease((c - SWALLOW + 0.35) / 0.35) : 1, eat = a.phase === "swallow" ? ease(c * 4) * (1 - ease((c - SWALLOW + 0.3) / 0.15)) : 0;
     return { from: V(0, 1560 * w, 520 * w), to: V(0, 0, -50), speed: 3.5, bare: true, pose: { x: 0, z: -505 * away, up: Math.sin(away * Math.PI) * 130, maw: eat, squash: eat * Math.sin(c * 30) * 0.09, scream: eat * 0.3, hp: 0.4 } };
   }
+  if (a instanceof Floor) { // he jumps away, and the camera backs off until you see what you are standing on
+    const c = a.clock, gone = a.phase !== "fear", k = ease((c - 1.1) / 0.75), pose = { hp: 0.3, scream: gone ? 0 : 0.12 + 0.3 * k, up: gone ? 0 : k * k * 1700, squash: gone || c > 1.1 ? 0 : Math.sin(c * 34) * 0.06 };
+    if (a.phase === "fear") return { from: V(0, 330 * w, 470 * w), to: V(0, 40 + k * 90, 0), speed: 4, pose };
+    if (a.phase === "drop") return { from: V(0, (1420 - c * 330) * w, 640 * w), to: V(0, -c * 260, 0), speed: 2.6, hideClock: true, bare: true };
+    return { from: V(0, 1640 * w, 610 * w), to: V(0, 0, -45), speed: 2.4, hideClock: true, bare: true };
+  }
   if (a instanceof Wreck) {
     const X = a.him.x - MID, Z = a.him.y - MID, c = a.clock, far = { hideClock: true, bare: true };
     if (a.phase === "rise") return { from: V(X * 0.4 + 260, 330 * w, Z + 760 * w), to: V(X, 110, Z), speed: 2.6, ...far };
@@ -64,8 +71,29 @@ export function perform(s: Stage, a: Act, look: Look) {
   if (a instanceof Save) save(s, a);
   if (a instanceof Cinema) cinema(s, a);
   if (a instanceof Wreck) wreck(s, a);
+  if (a instanceof Floor) face(s, a);
 }
 
+const GLASS = "#8f7bd6", MARK = new THREE.Color("#b98cff"), LOUD = new THREE.Color("#ff5d73");
+function face(s: Stage, a: Floor) {
+  if (a.phase === "fear") return; const c = a.clock, drop = a.phase === "drop", on = a.phase === "wake" ? ease(c / 0.8) : 1, sink = drop ? Math.max(0, c - 0.55) : 0, deep = -700 * sink * sink;
+  for (let h = 1; h < 13; h++) { // the hours
+    const [x, y] = a.hour(h), l = a.loud.find(l => l.hour === h), up = l ? 1.35 : 1; for (const [u, v] of dots(h)) s.motes.add(x + u * 1.15 * up - MID, 4 + (1 - on) * -30 + deep, y + v * 1.15 * up - MID, 1.05 * on * up, 0, l ? LOUD : MARK); if (l) s.halos.add(x - MID, 5, y - MID, 150, 0, "#ff3d57");
+  }
+  if (!drop) { s.rings.add(0, 3, 0, 318 * on, 0, s.tint.set("#6d4fc0")); s.rings.add(0, 3, 0, 424 * on, 0, s.tint.set("#6d4fc0")); }
+  for (const e of [-1, 1]) { // it looks at you
+    const x = e * 165, z = -120, dx = a.x - MID - x, dz = a.y - MID - z, d = Math.max(90, Math.hypot(dx, dz)), o = a.open; if (o <= 0) continue; s.lumps.add(x, -2 + deep, z, 84 * Math.min(1.12, 0.35 + o * 0.65), 0, GLASS, 7 * o); if (o > 0.3) { s.lumps.add(x + dx / d * 34, 3 + deep, z + dz / d * 34, (drop ? 22 : 40) * o, 0, INK, 5); s.lumps.add(x + dx / d * 34 + 13, 7 + deep, z + dz / d * 34 - 13, 10 * o, 0, "#fff", 3); }
+  }
+  if (!drop || c < 0.55) a.hands.forEach((q, i) => { // the hands are walls
+    const g = s.beams[i]!, warn = a.phase === "wake", co = Math.cos(q), si = Math.sin(q), long = i ? SHORT : Math.min(LONG, 402 / Math.max(Math.abs(co), Math.abs(si))); if (warn && c < 0.9) return;
+    g.visible = true; g.position.set(0, HIGH, 0); g.rotation.y = -q; g.scale.set(long * (warn ? ease((c - 0.9) / 0.6) || 0.01 : 1), drop ? 1 : 2, warn ? 0.6 : WIDE); g.children.forEach((m, j) => { m.visible = !warn || j === 1; if (j === 3) return; const p = (m as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material; p.opacity = warn ? 0.35 + Math.sin(c * 20) * 0.2 : 1; if (j === 1) p.color.set("#ff3d57"); });
+  });
+  const out = a.bolt, fly = drop ? c * 900 - c * c * 260 : 0; s.scraps[0]!.tumble(0, 14 + out * 60 + fly, 0, 5.6 * on, out * 30 + c * (drop ? 14 : 0), drop ? c * 5 : 0, "#ffcf4a"); s.lumps.add(0, 22 + out * 60 + fly, 0, 26 * on, 0, "#ffe9a8", 14 * on); if (a.phase === "sweep") s.halos.add(0, 6, 0, 260 + Math.sin(a.time * 8) * 20, 0, "#ffd45e");
+  for (const b of a.hot) s.bullets.add(b.x - MID, HIGH, b.y - MID, EGG); for (const b of a.shots) s.shots.add(b.x - MID, HIGH, b.y - MID, 1, -Math.atan2(b.vy, b.vx), b.color), s.tails.add(b.x - MID, HIGH - 3, b.y - MID, 1, -Math.atan2(b.vy, b.vx), b.color);
+  if (sink) { // the floor in a hundred pieces
+    const size = (s.tiles.mesh.geometry as THREE.BoxGeometry).parameters.width; for (let i = 0; i < 100; i++) { const x = (i % 10 - 4.5) * 82, z = (Math.floor(i / 10) - 4.5) * 82, t = Math.max(0, sink - Math.hypot(x, z) / 1500 - dice(i, 2) * 0.15), out2 = 1 + t * 0.5; s.tiles.tumble(x * out2, -1200 * t * t, z * out2, 80 / size, dice(i, 3) * t * 4, (dice(i, 4) - 0.5) * t * 7, i % 3 ? "#1d1838" : "#2c2454"); }
+  }
+}
 const SCRAP = ["#ffffff", "#f1e9ff", "#c9c2d8", "#ffffff", "#ffcf4a", "#b98cff"];
 function wreck(s: Stage, a: Wreck) {
   const p = a.rubble.p, X = a.him.x - MID, Z = a.him.y - MID, c = a.clock;

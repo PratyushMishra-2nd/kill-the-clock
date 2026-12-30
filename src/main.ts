@@ -1,4 +1,5 @@
 import type { Act } from "./act.ts";
+import { Floor } from "./arena.ts";
 import { Bite } from "./bite.ts";
 import { Cinema } from "./cinema.ts";
 import { Crown, ZOOM } from "./crown.ts";
@@ -253,6 +254,7 @@ function update(dt: number) {
         else { const s = fight.past[fight.rescue]!, all = new Futures(fight.level, s.x.at(-1)!, s.y.at(-1)!, fight.tick); while (!all.done) all.step(); fight.extend(all.path); fx.pop(...fight.here, "You saved yourself!"); sound("paradox"); bump(1); }
       }
       else if (fight.turning) { mode = "turn"; clock = 0; owed = 0; sound("wrench"); voice(3, "scream", 0.9); bump(0.7); }
+      else if (fight.opening) { if (stage) { mode = "act"; clock = 0; owed = 0; act = new Floor(fight, fx, bump); } else { fight.open(); slam(); } }
       else if (fight.brink && scene()) { mode = "act"; clock = 0; owed = 0; }
       else if (fight.brink) { mode = "wall"; clock = 0; owed = 0; chimed = 0; wall = new Wall(fight.level, ...fight.here); voice(fight.index, "scream"); bump(0.8); }
     }
@@ -274,7 +276,7 @@ function update(dt: number) {
   } else if (mode === "act") {
     const a = act!; a.update(dt, steer);
     if (a.lost) { act = null; fight.fall(); end("died", a.x, a.y); }
-    else if (a.over) { a.end(); act = null; if (a instanceof Wreck) { rubble = a.rubble; rubble.age = 0; mode = "won"; clock = 0; sound("won"); buttons(); return; } if (fight.won) { mode = "play"; end("won"); return; } if (a.part) { fight.throw(a.part); slam(); } mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
+    else if (a.over) { a.end(); act = null; if (a instanceof Wreck) { rubble = a.rubble; rubble.age = 0; mode = "won"; clock = 0; sound("won"); buttons(); return; } if (fight.won) { mode = "play"; end("won"); return; } if (a instanceof Floor) { fight.open(a.part); slam(); } else if (a.part) { fight.throw(a.part); slam(); } mode = "play"; clock = 9; countdown = 1; if (touch) target = null; }
   } else if (mode === "turn") { if (clock > TWIRL) { fight.turn(); mode = "play"; clock = 9; if (touch) target = null; } }
   else if (mode === "bite") { bite!.update(dt); if (bite!.over) start(fight.index); }
   else if (mode === "twist") {

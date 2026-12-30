@@ -17,7 +17,7 @@ export function bot(f: Fight, skill: number, stop?: () => boolean) {
       }
     }
     if (stop?.()) return "on";
-    if (f.brink) f.throw(); if (f.turning) f.turn();
+    if (f.brink) f.throw(); if (f.turning) f.turn(); if (f.opening) f.open();
     const r = f.step(...dir); if (r !== "on") return r;
   }
 }

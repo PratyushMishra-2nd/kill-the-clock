@@ -12,6 +12,7 @@ import { Army, extra } from "./army.ts";
 import { around } from "./props.ts";
 import { Clock } from "./clock.ts";
 import { BACK, LANDED, type Home } from "../home.ts";
+import { Floor } from "../arena.ts";
 import { SWEPT, type Rubble } from "../rubble.ts";
 import { LEAP, type Bite } from "../bite.ts";
 import { Logo } from "./logo.ts";
@@ -31,7 +32,10 @@ function demo(index: number): Fight {
   }
   return f;
 }
+/** The world under the floor: the inside of the bigger clock. */
+const BELOW = { arena: "#0c3440", line: "#17596c", back: "#04161d" };
 export class Stage {
+  /** the block you stand on, and the picture on it */ slab: THREE.Object3D[] = [];
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(34, 1, 10, 6000);
   base = { from: V(0, 1500, 800), to: V(0, 0, 15) }; from = V(0, 1500, 800); to = V(0, 0, 15); wide = 1;
   /** 1 while time runs backwards, when the light turns cold */ mood = 0;
@@ -91,16 +95,16 @@ export class Stage {
   /** Where an arena point is on the screen. */
   project(x: number, y: number): [number, number] { const p = V(x - MID, HIGH, y - MID).project(this.camera); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }
 
-  build(index: number) {
-    const key = String(index); if (key === this.built) return; const first = !this.built; this.built = key;
+  build(index: number, below = false) {
+    const key = `${index} ${below}`; if (key === this.built) return; const first = !this.built; this.built = key;
     this.set.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) { (x as THREE.MeshStandardMaterial | undefined)?.map?.dispose(); x?.dispose(); } }); this.set.clear();
-    const look = LOOKS[index]!; this.scene.background = new THREE.Color(look.back);
+    const look = below ? { ...LOOKS[index]!, ...BELOW } : LOOKS[index]!; this.scene.background = new THREE.Color(look.back);
     const round = new THREE.Shape(), a = 412, q = 34; round.absarc(-a + q, -a + q, q, Math.PI, 1.5 * Math.PI); round.absarc(a - q, -a + q, q, 1.5 * Math.PI, TAU); round.absarc(a - q, a - q, q, 0, 0.5 * Math.PI); round.absarc(-a + q, a - q, q, 0.5 * Math.PI, Math.PI);
     const slab = new THREE.Mesh(new THREE.ExtrudeGeometry(round, { depth: 46, bevelSize: 6, bevelThickness: 6, bevelSegments: 4 }).rotateX(Math.PI / 2).translate(0, -7, 0), flat({ color: look.line })); slab.receiveShadow = true;
     const art = new THREE.CanvasTexture(stamp(1024, c => { c.scale(1.28, 1.28); c.translate(-MID, -MID); c.beginPath(); c.roundRect(0, 0, SIZE, SIZE, 28); c.clip(); c.fillStyle = look.arena; c.fillRect(0, 0, SIZE, SIZE); floor(c, index, look.line); for (let r = 160; r < 400; r += 90) { c.strokeStyle = look.line; c.lineWidth = 3; c.beginPath(); c.arc(MID, MID, r, 0, 7); c.stroke(); } const v = c.createRadialGradient(MID, MID, 230, MID, MID, 560); v.addColorStop(0, "rgba(5,0,15,0)"); v.addColorStop(1, "rgba(5,0,15,.5)"); c.fillStyle = v; c.fillRect(0, 0, SIZE, SIZE); }) as HTMLCanvasElement);
     art.colorSpace = THREE.SRGBColorSpace; art.anisotropy = 8;
     const top = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE).rotateX(-Math.PI / 2), flat({ map: art, transparent: true })); top.receiveShadow = true; top.position.y = 0.4;
-    this.clock = new Clock(index); this.set.add(slab, top, this.clock.group); this.ghost = index === 5 || index === 6 ? new Clock(6, true) : null; if (this.ghost) this.set.add(this.ghost.group);
+    this.slab = [slab, top]; this.clock = new Clock(index); this.set.add(slab, top, this.clock.group); this.ghost = index === 5 || index === 6 ? new Clock(6, true) : null; if (this.ghost) this.set.add(this.ghost.group);
     this.gears = ([[-760, -420, 260, 1], [780, 300, 330, -1], [650, -640, 170, 1], [-690, 520, 200, -1]] as const).map(([x, z, r, d]) => {
       const g = new THREE.Shape(Array.from({ length: 48 }, (_, i) => { const a = i / 48 * TAU, k = i % 4 < 2 ? r : r * 0.82; return new THREE.Vector2(Math.cos(a) * k, Math.sin(a) * k); })); g.holes.push(new THREE.Path().absarc(0, 0, r * 0.4, 0, 7, true));
       const m = new THREE.Mesh(new THREE.ExtrudeGeometry(g, { depth: 40, bevelSize: 5, bevelThickness: 5, bevelSegments: 2 }).rotateX(Math.PI / 2), flat({ color: look.arena })); m.position.set(x, -190, z); m.userData.turn = d; this.set.add(m); return m;
@@ -114,8 +118,8 @@ export class Stage {
 
   render(f: Fight, v: Frame) {
     const { look, dt, mode, clock, wall, crown } = v, title = mode === "title" || mode === "bite"; this.pace(dt);
-    this.build(crown ? YOU : f.index);
-    for (const m of this.all) m.start(); this.army.start(); for (const b of this.beams) b.visible = false; for (const w of this.warns) w.visible = false; this.horizon.visible = false;
+    this.build(crown ? YOU : f.index, !crown && f.opened);
+    for (const m of this.all) m.start(); this.army.start(); for (const b of this.beams) b.visible = false; for (const w of this.warns) w.visible = false; this.horizon.visible = false; for (const o of this.slab) o.visible = !(v.act instanceof Floor && v.act.phase === "drop" && v.act.clock > 0.55);
     for (const g of this.gears) g.rotation.y += dt * 0.12 * (look.calm ? 0 : g.userData.turn); this.set.visible = true;
     this.mood += ((!crown && f.dir < 0 || mode === "turn" ? 1 : 0) - this.mood) * Math.min(1, dt * 6); this.sun.color.set("#fff2dc").lerp(this.tint.set("#5fd6ff"), this.mood); this.sun.intensity = 1.9 - this.mood * 0.5;
     if (title && !this.logo && (!document.fonts || document.fonts.check('40px "Lilita One"'))) this.scene.add((this.logo = new Logo()).group);

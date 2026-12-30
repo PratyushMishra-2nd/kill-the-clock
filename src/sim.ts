@@ -9,6 +9,8 @@ export const SAVE = 50;
 export const DROP_TIME = 5, DROPS = 3;
 /** Sir Tock turns time round when half his health is gone, for this long. */
 export const TURNER = 3, TURN = 6;
+/** The clock whose floor is a clock. */
+export const UNDER = 5;
 /** Below this share of health a clock fills the arena with bullets, once per fight. An ordinary answer costs it STORM of its health. */
 export const BRINK = 0.4, STORM = 0.22;
 
@@ -158,6 +160,8 @@ export class Fight {
   won = false;
   /** true once the clock has thrown its wall of bullets */
   stormed = false;
+  /** true once the floor has fallen in */
+  opened = false;
   /** all the damage past selves will do if you last the whole loop */
   promise = 0;
   private nextShot = 0;
@@ -236,6 +240,14 @@ export class Fight {
     const t = this.t, m = this.me; this.stormed = true;
     m.shots.push({ t, hit: t, x: m.x.at(-1)!, y: m.y.at(-1)!, power: Math.round(this.level.hp * part), kind: "storm" });
     if (!m.shields.some(s => s.broke === Infinity)) m.shields.push({ up: t, broke: t }); // a moment to find your feet
+  }
+
+  /** Midnight at half health: the floor itself is about to wake. */
+  get opening() { return this.index === UNDER && !this.opened && !this.won && !this.me.died && this.t > SAFE && this.tick < TICKS && this.hp() <= this.level.hp / 2; }
+  /** The floor has fallen in, and everyone is one world further down. The hit is yours, in every loop. */
+  open(part = 0.1) {
+    const t = this.t, m = this.me; this.opened = true; m.shots.push({ t, hit: t, x: m.x.at(-1)!, y: m.y.at(-1)!, power: Math.round(this.level.hp * part), kind: "storm" });
+    if (!m.shields.some(s => s.broke === Infinity)) m.shields.push({ up: t, broke: t });
   }
 
   /** Sir Tock is about to wrench his hands round. */
