@@ -1,0 +1,179 @@
+/// The crowd engine for Kill the Clock: moves thousands of bullets, selves and pieces at once.
+/// `src/storm.ts` holds the same functions in TypeScript. Tests require identical results.
+namespace storm
+
+const NONE: u32 = 4294967295
+const NEVER: f32 = 1000000.0
+
+/// A repeatable random number from 0 up to 1 for the link between bullets `a` and `b`.
+@overflow(wrap)
+fn chance(a: u32, b: u32, seed: u32) -> f32 {
+    let h: u32 = (a * 73856093) ^ (b * 19349663) ^ (seed * 83492791)
+    h = (h ^ (h >> 13)) * 1274126177
+    h = h ^ (h >> 16)
+    (h >> 16).to_f32() / 65536.0
+}
+
+fn cell(v: f32, size: f32, cols: u32) -> u32 {
+    if v <= 0.0 { return 0 }
+    let c = (v / size).to_u32()
+    if c >= cols { cols - 1 } else { c }
+}
+
+/// Spreads a hit from bullet `start` through every neighbour within `reach`. Fills `hit` with the
+/// time each bullet lights up and `from` with the one that lit it. Returns how many were reached.
+@export("ktc_chain") pub fn chain(xy: [f32], mut hit: [f32], mut from: [u32], start: u32, reach: f32, seed: u32) -> u32 {
+    let n: u64 = xy.len() / 2
+    let cols: u32 = (800.0 / reach).to_u32() + 1
+    let head = Vec.filled((cols * cols).to_u64(), NONE)
+    let next = Vec.filled(n, NONE)
+    for i in 0..n {
+        hit[i] = NEVER
+        from[i] = NONE
+        let c = (cell(xy[i * 2 + 1], reach, cols) * cols + cell(xy[i * 2], reach, cols)).to_u64()
+        next[i] = head[c]
+        head[c] = i.to_u32()
+    }
+    if start.to_u64() >= n { return 0 }
+    let queue = Vec.filled(n + 1, NONE)
+    let waiting = Vec.filled(n, false)
+    let first: u64 = 0
+    let last: u64 = 1
+    queue[0] = start
+    hit[start.to_u64()] = 0.0
+    while first != last {
+        let i = queue[first]
+        let at = i.to_u64()
+        first = if first == n { 0 } else { first + 1 }
+        waiting[at] = false
+        let x = xy[at * 2]
+        let y = xy[at * 2 + 1]
+        let cx = cell(x, reach, cols)
+        let cy = cell(y, reach, cols)
+        let y0 = if cy == 0 { 0 } else { cy - 1 }
+        let x0 = if cx == 0 { 0 } else { cx - 1 }
+        let y1 = if cy + 1 >= cols { cols } else { cy + 2 }
+        let x1 = if cx + 1 >= cols { cols } else { cx + 2 }
+        for gy in y0..y1 {
+            for gx in x0..x1 {
+                let j = head[(gy * cols + gx).to_u64()]
+                while j != NONE {
+                    let to = j.to_u64()
+                    let dx = xy[to * 2] - x
+                    let dy = xy[to * 2 + 1] - y
+                    if dx * dx + dy * dy <= reach * reach {
+                        let r = chance(i, j, seed)
+                        let t = hit[at] + (0.02 + r * r * 0.09)
+                        if t < hit[to] {
+                            hit[to] = t
+                            from[to] = i
+                            if !waiting[to] {
+                                waiting[to] = true
+                                queue[last] = j
+                                last = if last == n { 0 } else { last + 1 }
+                            }
+                        }
+                    }
+                    j = next[to]
+                }
+            }
+        }
+    }
+    let reached: u32 = 0
+    for i in 0..n { if hit[i] < NEVER { reached += 1 } }
+    reached
+}
+
+/// Pulls each piece (x, y, vx, vy) on a spring towards its own point in a shape.
+@export("ktc_swarm") pub fn swarm(mut p: [f32], shape: [f32], ox: f32, oy: f32, size: f32, pull: f32, drag: f32, dt: f32) -> u32 {
+    let n: u64 = p.len() / 4
+    for i in 0..n {
+        let k = i * 4
+        let vx = (p[k + 2] + (ox + shape[i * 2] * size - p[k]) * pull * dt) * drag
+        let vy = (p[k + 3] + (oy + shape[i * 2 + 1] * size - p[k + 1]) * pull * dt) * drag
+        p[k + 2] = vx
+        p[k + 3] = vy
+        p[k] = p[k] + vx * dt
+        p[k + 1] = p[k + 1] + vy * dt
+    }
+    n.to_u32()
+}
+
+/// Replays saved lives. Each self is five numbers: where its path starts, how many steps it has,
+/// the cosine and sine of its turn around the clock, and when it arrives. Paths are ten steps a second.
+@export("ktc_crowd") pub fn crowd(paths: [u8], selves: [f32], mut xy: [f32], t: f32) -> u32 {
+    let n: u64 = selves.len() / 5
+    let here: u32 = 0
+    for i in 0..n {
+        let k = i * 5
+        let age = (t - selves[k + 4]) * 10.0
+        if age < 0.0 {
+            xy[i * 2] = -9999.0
+            xy[i * 2 + 1] = -9999.0
+            continue
+        }
+        let start = selves[k].to_u64()
+        let steps = selves[k + 1].to_u64()
+        let whole = age.to_u64()
+        let part = age - whole.to_f32()
+        // There and back again, so nobody ever jumps.
+        let span = (steps - 1) * 2
+        let a = whole % span
+        let b = (whole + 1) % span
+        let ia = start + (if a < steps { a } else { span - a }) * 2
+        let ib = start + (if b < steps { b } else { span - b }) * 2
+        let xa = paths[ia].to_f32()
+        let ya = paths[ia + 1].to_f32()
+        let x = (xa + (paths[ib].to_f32() - xa) * part) * 3.125 - 400.0
+        let y = (ya + (paths[ib + 1].to_f32() - ya) * part) * 3.125 - 400.0
+        xy[i * 2] = 400.0 + (x * selves[k + 2] - y * selves[k + 3])
+        xy[i * 2 + 1] = 400.0 + (x * selves[k + 3] + y * selves[k + 2])
+        here += 1
+    }
+    here
+}
+
+/// Knocks out every standing self that a bullet (x, y, radius) touches. Returns how many fell.
+@export("ktc_strike") pub fn strike(xy: [f32], mut standing: [u8], bullets: [f32]) -> u32 {
+    let n: u64 = standing.len()
+    let m: u64 = bullets.len() / 3
+    let fell: u32 = 0
+    for i in 0..n {
+        if standing[i] == 0 { continue }
+        for j in 0..m {
+            let dx = xy[i * 2] - bullets[j * 3]
+            let dy = xy[i * 2 + 1] - bullets[j * 3 + 1]
+            let r = bullets[j * 3 + 2]
+            if dx * dx + dy * dy < r * r {
+                standing[i] = 0
+                fell += 1
+                break
+            }
+        }
+    }
+    fell
+}
+
+test "a chain reaches everyone in reach and nobody beyond it" {
+    let xy: [f32; 8] = [100.0, 100.0, 110.0, 100.0, 120.0, 100.0, 500.0, 500.0]
+    let hit: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let from: [u32; 4] = [0, 0, 0, 0]
+    assert chain(xy, mut hit, mut from, 0, 15.0, 7) == 3
+    assert hit[0] == 0.0 && hit[1] > 0.0 && hit[2] > hit[1]
+    assert from[2] == 1 && from[3] == NONE
+}
+
+test "a swarm settles on its shape" {
+    let p: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let shape: [f32; 2] = [1.0, -1.0]
+    for _i in 0..600 { let _ = swarm(mut p, shape, 400.0, 400.0, 50.0, 60.0, 0.9, 0.0166) }
+    assert p[0] > 449.0 && p[0] < 451.0 && p[1] > 349.0 && p[1] < 351.0
+}
+
+test "bullets knock out only the selves they touch" {
+    let xy: [f32; 4] = [100.0, 100.0, 300.0, 300.0]
+    let standing: [u8; 2] = [1, 1]
+    let bullets: [f32; 3] = [105.0, 100.0, 20.0]
+    assert strike(xy, mut standing, bullets) == 1
+    assert standing[0] == 0 && standing[1] == 1
+}

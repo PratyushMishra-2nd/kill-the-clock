@@ -16,6 +16,7 @@ export function bot(f: Fight, skill: number) {
         if (score > best) { best = score; dir = d; }
       }
     }
+    if (f.brink) f.touch();
     const r = f.step(...dir); if (r !== "on") return r;
   }
 }

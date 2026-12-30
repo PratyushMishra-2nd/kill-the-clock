@@ -1,0 +1,18 @@
+import { expect, test } from "bun:test";
+import { load, plain } from "../src/storm.ts";
+const fast = await load(await Bun.file("src/storm.wasm").arrayBuffer());
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+/** Runs both engines on copies of the same data, a few times over, and wants every byte equal. */
+function same(name: keyof typeof plain, make: () => any[]) {
+  for (let i = 0; i < 5; i++) {
+    const a = make(), b = a.map(v => typeof v === "number" ? v : v.slice());
+    const start = performance.now(), slow = (plain[name] as any)(...a), mid = performance.now(), quick = (fast[name] as any)(...b), end = performance.now();
+    if (i === 4) console.log(`${name}: TypeScript ${(mid - start).toFixed(2)} ms, Blood ${(end - mid).toFixed(2)} ms`);
+    expect(quick).toBe(slow); a.forEach((v, j) => { if (typeof v !== "number") expect(Buffer.compare(Buffer.from(v.buffer), Buffer.from(b[j].buffer))).toBe(0); });
+  }
+}
+const spread = (n: number, size = 800) => Float32Array.from({ length: n }, () => rnd() * size);
+test("chain matches", () => same("chain", () => [spread(16000), new Float32Array(8000), new Uint32Array(8000), 17, 19, 5]));
+test("swarm matches", () => same("swarm", () => [spread(32000), spread(16000, 2), 400, 400, 300, 60, 0.9, 1 / 60]));
+test("crowd matches", () => same("crowd", () => [Uint8Array.from({ length: 4000 }, () => rnd() * 256), Float32Array.from({ length: 15000 }, (_, i) => [Math.floor(rnd() * 900) * 2, 2 + Math.floor(rnd() * 190), Math.cos(i), Math.sin(i), rnd() * 20][i % 5]!), new Float32Array(6000), 15.37]));
+test("strike matches", () => same("strike", () => [spread(6000), new Uint8Array(3000).fill(1), Float32Array.from({ length: 600 }, (_, i) => i % 3 === 2 ? 14 : rnd() * 800)]));

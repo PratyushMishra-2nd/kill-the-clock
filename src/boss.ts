@@ -9,6 +9,7 @@ export const LOOKS: Look[] = [
   { arena: "#48203a", line: "#663252", back: "#331528", body: "#ffd45e", face: "#fdf6e3", ink: "#33202a" },
   { arena: "#3b2512", line: "#583a1f", back: "#291809", body: "#e8a562", face: "#f5e3c3", ink: "#2c1a0c" },
   { arena: "#130f26", line: "#2c2454", back: "#0a0716", body: "#b98cff", face: "#251c47", ink: "#f1e9ff" },
+  { arena: "#0f1030", line: "#2a2c66", back: "#070818", body: "#b98cff", face: "#251c47", ink: "#f1e9ff" },
 ];
 const TAU = Math.PI * 2;
 export const INK = "#160a24";
@@ -18,8 +19,8 @@ const inked = (c: Ctx, x: number, y: number, r: number, f: string) => { dot(c, x
 const CRACKS = [[8, -50, -2, -32, 9, -20, 2, -4], [-46, 18, -30, 14, -24, 26, -8, 22], [44, 24, 30, 22, 24, 34, 12, 32], [-30, -44, -26, -30, -36, -20], [34, -36, 26, -26, 34, -12], [2, -4, 12, 12, 4, 26, 14, 48], [2, -4, -14, 6, -12, 40]];
 const poly = (c: Ctx, f: string, ...p: number[]) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i]!, p[i + 1]!); c.closePath(); c.fill(); c.strokeStyle = INK; c.lineWidth = 7; c.stroke(); };
 
-export function boss(c: Ctx, i: number, x: number, y: number, size: number, hp: number, t: number, hurt: number, o: { locked?: boolean; army?: number; crack?: number } = {}) {
-  const k = LOOKS[i]!, worried = hp < 0.35;
+export function boss(c: Ctx, index: number, x: number, y: number, size: number, hp: number, t: number, hurt: number, o: { locked?: boolean; army?: number; crack?: number } = {}) {
+  const i = Math.min(index, 5), k = LOOKS[index]!, worried = hp < 0.35;
   c.save(); c.translate(x, y); c.scale(size, size); c.lineCap = "round"; c.lineJoin = "round";
   c.fillStyle = "rgba(0,0,0,.28)"; c.beginPath(); c.ellipse(0, 92, 84, 17, 0, 0, 7); c.fill();
   if (i === 0) { c.strokeStyle = INK; c.lineWidth = 17; c.beginPath(); c.moveTo(-42, 62); c.lineTo(-56, 90); c.moveTo(42, 62); c.lineTo(56, 90); c.moveTo(0, -80); c.lineTo(0, -98); c.stroke(); inked(c, -42, -72, 23, k.body); inked(c, 42, -72, 23, k.body); c.fillStyle = k.body; c.beginPath(); c.roundRect(-13, -108, 26, 14, 5); c.fill(); c.strokeStyle = INK; c.lineWidth = 5; c.stroke(); }

@@ -2,14 +2,14 @@ import { BOSS_R, DROP_TIME, GRACE, HZ, LOOP, MID, SHOT_SPEED, SIZE, handAngle, p
 import { INK, LOOKS, boss } from "./boss.ts";
 import type { Fx } from "./fx.ts";
 
-const BULLET = "#ff5d73", HAND = "#ff3d57", BEAT = 0.5;
+export const BULLET = "#ff5d73", HAND = "#ff3d57", BEAT = 0.5;
 // Never white (that is you) and never pink or red (that is danger).
 const COLORS = ["#5ce1e6", "#ffe45c", "#b69cff", "#8cf07a", "#6fa8ff", "#ffb066"];
 export const hue = (i: number) => COLORS[i % COLORS.length]!;
 export type Ctx = CanvasRenderingContext2D;
-export interface Scene { t: number; hurt: number; shake: number; dead: boolean; rewinding: boolean; calm: boolean; title?: boolean; gone?: boolean; fx?: Fx; killer?: Bullet | Hand | null; crack?: number }
+export interface Scene { t: number; hurt: number; shake: number; dead: boolean; rewinding: boolean; calm: boolean; title?: boolean; gone?: boolean; fx?: Fx; killer?: Bullet | Hand | null; crack?: number; wall?: { dx: number; dy: number }; alone?: boolean }
 
-function circle(c: Ctx, x: number, y: number, r: number, fill: string) { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+export function circle(c: Ctx, x: number, y: number, r: number, fill: string) { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 
 export function orb(c: Ctx, kind: OrbKind, x: number, y: number, t: number) {
   c.save(); c.translate(x, y); const s = 1 + Math.sin(t * 6) * 0.07; c.scale(s, s);
@@ -33,14 +33,14 @@ export function hat(c: Ctx, kind: number, t: number) {
 }
 export const hatOf = (s: Self, i: number) => s.died ? i % 5 : 9;
 
-function hero(c: Ctx, s: Self, i: number, t: number, me: boolean) {
+function hero(c: Ctx, s: Self, i: number, t: number, me: boolean, at: { x: number; y: number }) {
   const now = t * HZ, k = Math.floor(now), last = s.x.length - 1;
   if (now > last + 0.01) { // a small burst where this self died
     const age = (k - last) / HZ;
     if (s.died && age < 0.4) { c.strokeStyle = hue(i); c.lineWidth = 5 * (1 - age / 0.4); c.beginPath(); c.arc(s.x[last]!, s.y[last]!, 10 + age * 110, 0, 7); c.stroke(); }
     return;
   }
-  const next = Math.min(last, k + 1), part = now - k, x = s.x[k]! + (s.x[next]! - s.x[k]!) * part, y = s.y[k]! + (s.y[next]! - s.y[k]!) * part, a = Math.atan2(MID - y, MID - x), color = me ? "#fff" : hue(i);
+  const next = Math.min(last, k + 1), part = now - k, x = s.x[k]! + (s.x[next]! - s.x[k]!) * part, y = s.y[k]! + (s.y[next]! - s.y[k]!) * part, a = Math.atan2(at.y - y, at.x - x), color = me ? "#fff" : hue(i);
   for (let j = 1; j < 6; j++) { const q = k - j * 3; if (q < 0) break; c.globalAlpha = 0.3 - j * 0.05; circle(c, s.x[q]!, s.y[q]!, 12 - j * 1.6, color); }
   c.globalAlpha = 1;
   c.save(); c.translate(x, y); c.rotate(a);
@@ -70,7 +70,7 @@ function floor(c: Ctx, i: number, color: string) {
     if (i === 1) { c.moveTo(0, -28); c.lineTo(17, 6); c.lineTo(-17, 6); c.closePath(); c.moveTo(0, -8); c.lineTo(22, 26); c.lineTo(-22, 26); c.closePath(); c.fill(); }
     if (i === 2) { c.rect(-7, -7, 14, 14); c.fill(); c.beginPath(); c.moveTo(0, 0); c.lineTo(n % 2 ? 46 : -46, 0); c.lineTo(n % 2 ? 66 : -66, n % 4 < 2 ? 20 : -20); c.stroke(); }
     if (i === 3) { c.moveTo(0, -20); c.lineTo(13, 0); c.lineTo(0, 20); c.lineTo(-13, 0); c.closePath(); c.stroke(); }
-    if (i === 5) { star(c, 0, 0, 5 + n % 4 * 4); c.fill(); }
+    if (i > 4) { star(c, 0, 0, 5 + n % 4 * 4); c.fill(); }
     c.restore();
   }
 }
@@ -99,20 +99,21 @@ export function draw(c: Ctx, f: Fight, s: Scene) {
     for (const shot of self.shots) {
       if (shot.t > t) break;
       if (shot.hit < t) continue;
-      const dx = MID - shot.x, dy = MID - shot.y, d = Math.hypot(dx, dy), k = (t - shot.t) * SHOT_SPEED / d, x = shot.x + dx * k, y = shot.y + dy * k;
+      const dx = l.x - shot.x, dy = l.y - shot.y, d = Math.hypot(dx, dy) || 1, k = (t - shot.t) * SHOT_SPEED / d, x = shot.x + dx * k, y = shot.y + dy * k;
       if (shot.kind === "rocket" || shot.kind === "drop") { const z = shot.kind === "drop" ? 0.7 : 1; circle(c, x - dx / d * 22 * z, y - dy / d * 22 * z, 9 * z, "#ff9d2e"); circle(c, x - dx / d * 11 * z, y - dy / d * 11 * z, 12 * z, "#ffd45e"); circle(c, x, y, 14 * z, "#fff"); }
       else { c.strokeStyle = color; c.lineWidth = 6; c.lineCap = "round"; c.beginPath(); for (const side of shot.kind === "triple" ? [-10, 0, 10] : [0]) { const sx = x - dy / d * side, sy = y + dx / d * side; c.moveTo(sx, sy); c.lineTo(sx - dx / d * 10, sy - dy / d * 10); } c.stroke(); }
     }
   });
-  if (!s.gone && !s.title) {
+  if (!s.gone && !s.title && !s.alone) {
     const j = s.calm ? 0 : s.hurt * 5;
-    for (const v of l.volleys) if (t < v && t > v - 0.4) { const w = 1 - (v - t) / 0.4; c.strokeStyle = `rgba(255,93,115,${0.25 + w * 0.6})`; c.lineWidth = 4 + w * 10; c.beginPath(); c.arc(MID, MID, BOSS_R + 22 - w * 10, 0, 7); c.stroke(); }
-    boss(c, f.index, MID + Math.sin(t * 91) * j, MID + Math.cos(t * 77) * j, 1 + beat * 0.05 - s.hurt * 0.03, hp, t, s.hurt, { army: Math.max(0, f.promise - f.pastDamage(t)) / l.hp, crack: s.crack });
+    for (const v of l.volleys) if (t < v.t && t > v.t - 0.4) { const w = 1 - (v.t - t) / 0.4; c.strokeStyle = `rgba(255,93,115,${0.25 + w * 0.6})`; c.lineWidth = 4 + w * 10; c.beginPath(); c.arc(v.x, v.y, BOSS_R + 22 - w * 10, 0, 7); c.stroke(); }
+    if (l.ghost && t < l.ghost.gone) { c.globalAlpha = 0.45 * Math.min(1, l.ghost.gone - t); boss(c, f.index, l.ghost.x, l.ghost.y, 1 + beat * 0.05, 0, t, 0); c.globalAlpha = 1; }
+    boss(c, f.index, l.x + Math.sin(t * 91) * j, l.y + Math.cos(t * 77) * j, 1 + beat * 0.05 - s.hurt * 0.03, hp, t, s.hurt, { army: Math.max(0, f.promise - f.pastDamage(t)) / l.hp, crack: s.crack });
   }
-  if (!s.title) f.past.forEach((self, i) => hero(c, self, i, t, false));
+  if (!s.title) f.past.forEach((self, i) => hero(c, self, i, t, false, l));
   s.fx?.sparks(c);
-  if (!s.title && (!s.dead || s.rewinding)) hero(c, f.me, f.past.length, t, true);
-  if (!s.gone && !s.title) danger(c, f, s);
+  if (!s.title && (!s.dead || s.rewinding)) { c.save(); if (s.wall) c.translate(s.wall.dx, s.wall.dy); hero(c, f.me, f.past.length, t, true, l); c.restore(); }
+  if (!s.gone && !s.title && !s.wall && !s.alone) danger(c, f, s);
   s.fx?.words(c);
   if (s.rewinding && !s.calm) { c.fillStyle = "rgba(255,255,255,.10)"; for (let y = (t * 900) % 44; y < SIZE; y += 44) c.fillRect(0, y, SIZE, 14); }
   c.restore();
@@ -129,7 +130,7 @@ function danger(c: Ctx, f: Fight, s: Scene) {
   const { t } = s, l = f.level, pulse = s.dead && !s.rewinding;
   for (const h of l.hands) {
     if (t < h.on - 1) continue;
-    const a = handAngle(h, t), warn = t < h.on, x = MID + Math.cos(a) * h.length, y = MID + Math.sin(a) * h.length, sx = MID + Math.cos(a) * BOSS_R, sy = MID + Math.sin(a) * BOSS_R;
+    const a = handAngle(h, t), warn = t < h.on, x = h.x + Math.cos(a) * h.length, y = h.y + Math.sin(a) * h.length, sx = h.x + Math.cos(a) * BOSS_R, sy = h.y + Math.sin(a) * BOSS_R;
     const line = (color: string, w: number) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(sx, sy); c.lineTo(x, y); c.stroke(); };
     c.lineCap = "round";
     if (warn) { c.setLineDash([14, 14]); line("rgba(255,93,115,.75)", 5); c.setLineDash([]); }
@@ -152,9 +153,10 @@ export function words(c: Ctx, big: string, small: string[], y: number, size = 64
   small.forEach((s, i) => { c.strokeText(s, MID, y + 48 + i * 37); c.fillText(s, MID, y + 48 + i * 37); });
 }
 
-export const PICK_Y = 704, pickX = (i: number) => 100 + i * 120;
-/** The title: a poster that acts out the idea, and six clocks to choose from. `best` is the fewest selves per clock, 0 if not beaten. */
-export function title(c: Ctx, best: number[], won: number[], open: number, t: number) {
+/** Where clock `i` of `n` stands on the title. */
+export const PICK_Y = 704, pickX = (i: number, n: number) => MID + (i - (n - 1) / 2) * Math.min(120, 740 / n);
+/** The title: a poster that acts out the idea, and the clocks to choose from. With a `crown`, you are the clock. `best` is the fewest selves per clock, 0 if not beaten. */
+export function title(c: Ctx, best: number[], won: number[], open: number, t: number, crown = false) {
   // One hero, then two, then three: the whole game without a word.
   const n = 1 + Math.floor(t / 1.3) % 6, cy = 368;
   for (let i = 0; i < n; i++) {
@@ -162,7 +164,7 @@ export function title(c: Ctx, best: number[], won: number[], open: number, t: nu
     c.strokeStyle = me ? "#fff" : hue(i); c.lineWidth = 6; c.lineCap = "round"; c.beginPath(); const sx = x + (MID - x) * k * 0.68, sy = y + (cy - y) * k * 0.4; c.moveTo(sx, sy); c.lineTo(sx + Math.cos(a) * 10, sy + Math.sin(a) * 6); c.stroke();
     c.save(); c.translate(x, y); c.scale(1.5 * pop, 1.5 * pop); circle(c, 0, 0, 17, INK); circle(c, 0, 0, 14, me ? "#fff" : hue(i)); circle(c, -5, -2, 2.6, INK); circle(c, 5, -2, 2.6, INK); if (!me) hat(c, i % 5, t); c.restore();
   }
-  boss(c, open, MID, cy, 0.95, 1, t % 20, 0);
+  if (crown) youClock(c, MID, cy, 0.95, 1, t); else boss(c, open, MID, cy, 0.95, 1, t % 20, 0);
   c.save(); c.translate(MID, 134); c.rotate(-0.06); c.textAlign = "center"; c.lineJoin = "round";
   const put = (s: string, x: number, y: number, size: number) => { c.font = `${size}px "Lilita One", sans-serif`; c.strokeStyle = INK; c.lineWidth = size * 0.24; c.strokeText(s, x, y + 8); c.strokeText(s, x, y); c.fillStyle = "#ff5d73"; c.fillText(s, x, y + 8); c.fillStyle = "#fff"; c.fillText(s, x, y); };
   put("Cl", -132, 66, 150); put("ck", 118, 66, 150); boss(c, 0, -14, 22, 0.56, 1, t % 20, 0); put("Kill the", -150, -62, 58); c.restore();
@@ -170,8 +172,26 @@ export function title(c: Ctx, best: number[], won: number[], open: number, t: nu
   c.lineJoin = "round"; const bob = Math.sin(t * 4) * 3; c.fillStyle = INK; c.beginPath(); c.roundRect(MID - 125, 546, 250, 76, 38); c.fill(); c.fillStyle = "#ffd45e"; c.beginPath(); c.roundRect(MID - 119, 552 + bob, 238, 62, 31); c.fill();
   c.fillStyle = INK; c.font = '40px "Lilita One", sans-serif'; c.fillText("Play", MID, 597 + bob);
   for (let i = 0; i < best.length; i++) {
-    const locked = i > open; boss(c, i, pickX(i), PICK_Y, i === open ? 0.46 : 0.4, 1, 0, 0, { locked });
-    if (best[i]) stars(c, won[i]!, pickX(i), PICK_Y + 66, 13, 30);
-    else { c.textAlign = "center"; c.font = '25px "Lilita One", sans-serif'; c.fillStyle = locked ? "#9d8ab5" : "#ffd98a"; if (!locked) c.fillText("Next", pickX(i), PICK_Y + 74); }
+    const locked = i > open, x = pickX(i, best.length); boss(c, i, x, PICK_Y, i === open ? 0.46 : 0.4, 1, 0, 0, { locked });
+    if (best[i]) stars(c, won[i]!, x, PICK_Y + 66, 13, 30);
+    else { c.textAlign = "center"; c.font = '25px "Lilita One", sans-serif'; c.fillStyle = locked ? "#9d8ab5" : "#ffd98a"; if (!locked) c.fillText("Next", x, PICK_Y + 74); }
   }
+}
+
+/** You, after you take the crown: a white clock with your two small eyes. */
+export function youClock(c: Ctx, x: number, y: number, size: number, hp: number, t: number, aim = -Math.PI / 2 + t) {
+  c.save(); c.translate(x, y); c.scale(size, size); c.lineJoin = c.lineCap = "round";
+  c.save(); c.translate(0, -58); c.scale(3, 3); hat(c, 9, t); c.restore();
+  circle(c, 0, 0, BOSS_R + 3, INK); circle(c, 0, 0, BOSS_R - 1, "#6b5a80");
+  if (hp > 0) { c.strokeStyle = "#ffd45e"; c.lineWidth = 12; c.lineCap = "butt"; c.beginPath(); c.arc(0, 0, BOSS_R - 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hp); c.stroke(); c.lineCap = "round"; }
+  circle(c, 0, 0, BOSS_R - 15, "#fff"); c.strokeStyle = INK; c.lineWidth = 3;
+  for (let j = 0; j < 12; j++) { const a = j * Math.PI / 6; c.beginPath(); c.moveTo(Math.cos(a) * 53, Math.sin(a) * 53); c.lineTo(Math.cos(a) * 59, Math.sin(a) * 59); c.stroke(); }
+  c.strokeStyle = "#ff5d73"; c.lineWidth = 7; c.beginPath(); c.moveTo(Math.cos(aim) * 30, Math.sin(aim) * 30); c.lineTo(Math.cos(aim) * 60, Math.sin(aim) * 60); c.stroke();
+  circle(c, -17, -6, 9, INK); circle(c, 17, -6, 9, INK); c.restore();
+}
+
+/** A small picture drawn once and stamped thousands of times. */
+export function stamp(size: number, paint: (c: Ctx) => void): CanvasImageSource {
+  const k = typeof OffscreenCanvas === "undefined" ? document.createElement("canvas") : new OffscreenCanvas(size, size); k.width = k.height = size;
+  const c = k.getContext("2d") as Ctx; c.translate(size / 2, size / 2); paint(c); return k;
 }

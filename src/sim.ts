@@ -3,16 +3,19 @@ export const SIZE = 800, MID = SIZE / 2, HZ = 60, LOOP = 20, TICKS = LOOP * HZ;
 export const BOSS_R = 78, SPEED = 430, HIT_R = 6, SHOT_SPEED = 900, SAFE = 1, ORB_R = 34, NEAR = 115, GRACE = 1.2;
 /** A fallen past self leaves a small rocket for this long. Only the newest few do. */
 export const DROP_TIME = 5, DROPS = 3;
+/** Below this share of health a clock fills the arena with bullets, once per fight. The answer costs it STORM of its health. */
+export const BRINK = 0.3, STORM = 0.2;
 
 /** Moves in polar form around (ox, oy). `hold` stops it at that radius; `back` sends it out that far and home again. */
 export interface Bullet { t0: number; t1: number; ox: number; oy: number; r0: number; a: number; speed: number; spin: number; hold: number; back: number; r: number }
 /** A clock hand that burns. `on` is when it starts to hurt; it is shown faintly for a second before. */
-export interface Hand { on: number; angle: number; speed: number; length: number; swing?: number }
+export interface Hand { x: number; y: number; on: number; angle: number; speed: number; length: number; swing?: number }
 export type OrbKind = "triple" | "shield" | "rocket";
 export interface Orb { t0: number; x: number; y: number; kind: OrbKind }
 /** `stars` is the most selves allowed for three and for two stars; `volleys` is when rings fire, so the rim can warn. */
-export interface Level { name: string; hp: number; stars: [number, number]; volleys: number[]; bullets: Bullet[]; hands: Hand[]; orbs: Orb[] }
-export interface Shot { t: number; hit: number; x: number; y: number; power: number; kind: "shot" | "triple" | "rocket" | "drop" }
+/** `x`, `y` is the clock you shoot. `ghost` is one you cannot hurt, there until `gone`. */
+export interface Level { name: string; hp: number; x: number; y: number; ghost?: { x: number; y: number; gone: number }; stars: [number, number]; volleys: { t: number; x: number; y: number }[]; bullets: Bullet[]; hands: Hand[]; orbs: Orb[] }
+export interface Shot { t: number; hit: number; x: number; y: number; power: number; kind: "shot" | "triple" | "rocket" | "drop" | "storm" }
 export interface Self {
   x: number[]; y: number[]; shots: Shot[]; died: boolean;
   picks: { orb: number; t: number }[];
@@ -26,9 +29,11 @@ export interface Self {
 const TAU = Math.PI * 2;
 class Score {
   b: Bullet[] = [];
+  /** the clock that fires */
+  x = MID; y = MID;
   add(t0: number, a: number, speed: number, o: Partial<Bullet> = {}) {
-    const r0 = o.r0 ?? BOSS_R, reach = o.ox === undefined ? 585 : 1000;
-    this.b.push({ t0, t1: t0 + (reach - r0) / speed, ox: MID, oy: MID, r0, a, speed, spin: 0, hold: 0, back: 0, r: 8, ...o });
+    const r0 = o.r0 ?? BOSS_R, reach = o.ox === undefined && this.x === MID ? 585 : 1000;
+    this.b.push({ t0, t1: t0 + (reach - r0) / speed, ox: this.x, oy: this.y, r0, a, speed, spin: 0, hold: 0, back: 0, r: 8, ...o });
   }
   ring(from: number, to: number, every: number, count: number, speed: number, gap = 0, spin = 0) {
     for (let t = from, k = 0; t < to; t += every, k++)
@@ -42,7 +47,7 @@ class Score {
     for (let t = from, k = 0; t < to; t += every, k++) {
       const a = k * 2.4 + 0.5, far = 200 + (k % 3) * 60, land = t + 1.6;
       this.add(t, a, (far - BOSS_R) / 0.9, { hold: far, t1: land, r: 17 });
-      for (let i = 0; i < shards; i++) this.add(land, i / shards * TAU + k, speed, { ox: MID + Math.cos(a) * far, oy: MID + Math.sin(a) * far, r0: 6, r: 7 });
+      for (let i = 0; i < shards; i++) this.add(land, i / shards * TAU + k, speed, { ox: this.x + Math.cos(a) * far, oy: this.y + Math.sin(a) * far, r0: 6, r: 7 });
     }
   }
   /** Goes out and comes home. */
@@ -54,29 +59,34 @@ class Score {
     for (let i = 0; i < count; i++) if (i % Math.floor(count / doors) > 2) this.add(from, i / count * TAU, 140, { hold: radius, t1: to, spin, r: 8 });
   }
 }
-function level(name: string, hp: number, stars: [number, number], orbs: [number, number, number, OrbKind][], hands: Hand[], fill: (s: Score) => void): Level {
+function level(name: string, hp: number, stars: [number, number], orbs: [number, number, number, OrbKind][], hands: Omit<Hand, "x" | "y">[], fill: (s: Score) => void, two: Partial<Pick<Level, "x" | "ghost">> = {}): Level {
   const s = new Score(); fill(s);
-  const count = new Map<number, number>();
-  for (const b of s.b) if (b.r0 === BOSS_R) count.set(b.t0, (count.get(b.t0) ?? 0) + 1);
-  return { name, hp, stars, volleys: [...count].filter(([, n]) => n >= 8).map(([t]) => t).sort((a, b) => a - b), hands, bullets: s.b.sort((a, b) => a.t0 - b.t0), orbs: orbs.map(([t0, turn, far, kind]) => ({ t0, x: MID + Math.cos(turn * TAU) * far, y: MID + Math.sin(turn * TAU) * far, kind })) };
+  const x = two.x ?? MID, y = MID, rings = new Map<string, { t: number; x: number; y: number; n: number }>();
+  for (const b of s.b) if (b.r0 === BOSS_R) { const k = `${b.t0} ${b.ox}`, r = rings.get(k); if (r) r.n++; else rings.set(k, { t: b.t0, x: b.ox, y: b.oy, n: 1 }); }
+  return { name, hp, stars, x, y, ghost: two.ghost, volleys: [...rings.values()].filter(r => r.n >= 8), hands: hands.map(h => ({ x, y, ...h })), bullets: s.b.sort((a, b) => a.t0 - b.t0), orbs: orbs.map(([t0, turn, far, kind]) => ({ t0, x: MID + Math.cos(turn * TAU) * far, y: MID + Math.sin(turn * TAU) * far, kind })) };
 }
 const UP = -Math.PI / 2;
 export const LEVELS: Level[] = [
-  level("Alarm", 380, [2, 4], [[3, 0.05, 250, "triple"], [9, 0.55, 260, "shield"]], [],
+  level("Alarm", 470, [2, 4], [[3, 0.05, 250, "triple"], [9, 0.55, 260, "shield"]], [],
     s => { s.ring(1, 9, 1.3, 14, 135); s.spiral(8, 20, 0.16, 2, 0.23, 150); s.ring(14, 20, 1.6, 12, 120); }),
-  level("Cuckoo", 560, [4, 7], [[2, 0.3, 270, "triple"], [7, 0.8, 250, "rocket"], [12, 0.1, 260, "shield"]], [],
+  level("Cuckoo", 660, [4, 7], [[2, 0.3, 270, "triple"], [7, 0.8, 250, "rocket"], [12, 0.1, 260, "shield"]], [],
     s => { s.eggs(1, 19, 1.1, 10, 125); s.spiral(6, 20, 0.3, 2, 0.35, 130); }),
-  level("Digit", 700, [4, 7], [[3, 0.6, 270, "triple"], [8, 0.15, 260, "shield"], [13, 0.4, 260, "rocket"]],
+  level("Digit", 860, [4, 7], [[3, 0.6, 270, "triple"], [8, 0.15, 260, "shield"], [13, 0.4, 260, "rocket"]],
     [0, 1, 2, 3].map(i => ({ on: 7, angle: UP + i * Math.PI / 2, speed: 0.32, length: 600 })),
     s => { s.ring(1, 20, 1.5, 22, 165, 6); s.ring(12, 20, 2, 10, 110); }),
-  level("Sir Tock", 760, [4, 7], [[2, 0.9, 260, "shield"], [5, 0.4, 270, "triple"], [11, 0.65, 260, "rocket"]], [],
+  level("Sir Tock", 920, [4, 7], [[2, 0.9, 260, "shield"], [5, 0.4, 270, "triple"], [11, 0.65, 260, "rocket"]], [],
     s => { s.yoyo(1, 18, 2.1, 9, 300, 4.2, 0.35); s.spiral(3, 20, 0.28, 3, 0.21, 140, 0.18); }),
-  level("Grandpa", 950, [5, 10], [[2, 0.2, 260, "triple"], [6, 0.7, 260, "shield"], [10, 0.5, 260, "triple"], [14, 0, 260, "rocket"]],
+  level("Grandpa", 1130, [5, 10], [[2, 0.2, 260, "triple"], [6, 0.7, 260, "shield"], [10, 0.5, 260, "triple"], [14, 0, 260, "rocket"]],
     [{ on: 3, angle: Math.PI / 2, speed: 1.1, length: 600, swing: 1.15 }],
     s => { s.ring(1, 20, 1.7, 16, 125, 0, 0.28); s.eggs(8, 19, 1.9, 9, 135); s.spiral(12, 20, 0.35, 2, 0.4, 170); }),
-  level("Midnight", 1300, [8, 15], [[2, 0.35, 260, "triple"], [5, 0.85, 260, "shield"], [9, 0.1, 260, "rocket"], [13, 0.6, 260, "shield"], [16, 0.25, 260, "rocket"]],
+  level("Midnight", 1420, [8, 15], [[2, 0.35, 260, "triple"], [5, 0.85, 260, "shield"], [9, 0.1, 260, "rocket"], [13, 0.6, 260, "shield"], [16, 0.25, 260, "rocket"]],
     [{ on: 4, angle: UP, speed: -0.5, length: 600 }, { on: 10, angle: -UP, speed: 0.9, length: 190 }],
     s => { s.spiral(1, 20, 0.22, 4, -0.16, 145); s.yoyo(6, 17, 3, 8, 280, 4, 0.3); s.ring(3, 20, 2.6, 18, 120, 5); s.eggs(12, 19, 2.2, 8, 130); }),
+  // The one you killed plays its old tune again, and nothing can stop it. The living one answers.
+  level("Two Midnights", 1150, [8, 15], [[2, 0.25, 260, "triple"], [5, 0.75, 260, "shield"], [9, 0.25, 300, "rocket"], [13, 0.75, 300, "shield"]],
+    [{ on: 7, angle: 0, speed: 0.55, length: 230 }],
+    s => { s.ring(1.4, 20, 2, 14, 125, 0, 0.2); s.spiral(9, 20, 0.3, 3, 0.27, 150); s.x = 230; s.spiral(1, 14, 0.3, 3, -0.16, 140); s.ring(4, 14, 2.6, 14, 115); },
+    { x: 570, ghost: { x: 230, y: MID, gone: 16 } }),
 ];
 
 export function place(b: Bullet, t: number): [number, number] {
@@ -96,7 +106,7 @@ export function killer(l: Level, x: number, y: number, t: number, margin = 0): B
   }
   for (const h of l.hands) {
     if (t < h.on) continue;
-    const a = handAngle(h, t), dx = x - MID, dy = y - MID, along = dx * Math.cos(a) + dy * Math.sin(a);
+    const a = handAngle(h, t), dx = x - h.x, dy = y - h.y, along = dx * Math.cos(a) + dy * Math.sin(a);
     if (along > 0 && along < h.length && Math.abs(-dx * Math.sin(a) + dy * Math.cos(a)) < 7 + HIT_R + margin) return h;
   }
   return null;
@@ -110,6 +120,8 @@ export class Fight {
   me!: Self;
   tick = 0;
   won = false;
+  /** true once the clock has thrown its wall of bullets */
+  stormed = false;
   /** all the damage past selves will do if you last the whole loop */
   promise = 0;
   private nextShot = 0;
@@ -151,14 +163,26 @@ export class Fight {
     return out;
   }
 
+  /** The clock is about to throw everything it has. Time should stop until `touch`. */
+  get brink() { return !this.stormed && !this.won && !this.me.died && this.t > SAFE && this.tick < TICKS && this.hp() <= this.level.hp * BRINK; }
+  /** You touched one bullet and it took all the others with it. The hit is yours, so it happens again in every loop. */
+  touch() {
+    const t = this.t, m = this.me; this.stormed = true;
+    m.shots.push({ t, hit: t, x: m.x.at(-1)!, y: m.y.at(-1)!, power: Math.round(this.level.hp * STORM), kind: "storm" });
+    if (!m.shields.some(s => s.broke === Infinity)) m.shields.push({ up: t, broke: t }); // a moment to find your feet
+  }
+
   /** One tick towards (dx, dy), a vector of length 0 to 1. */
   step(dx: number, dy: number): "on" | "died" | "time" | "won" {
     const m = this.me, n = Math.hypot(dx, dy), k = n > 1 ? 1 / n : 1, d = SPEED / HZ;
     let x = Math.min(SIZE - 14, Math.max(14, m.x.at(-1)! + dx * k * d)), y = Math.min(SIZE - 14, Math.max(14, m.y.at(-1)! + dy * k * d));
-    const away = Math.hypot(x - MID, y - MID), min = NEAR;
-    if (away < min) { const s = min / (away || 1); x = MID + (x - MID) * s; y = MID + (y - MID) * s; if (!away) y = MID + min; }
+    const l = this.level;
+    for (const o of l.ghost && this.t < l.ghost.gone ? [l, l.ghost] : [l]) {
+      const away = Math.hypot(x - o.x, y - o.y); if (away >= NEAR) continue;
+      const s = NEAR / (away || 1); x = o.x + (x - o.x) * s; y = away ? o.y + (y - o.y) * s : o.y + NEAR;
+    }
     m.x.push(x); m.y.push(y); this.tick++;
-    const t = this.t, far = Math.max(0, Math.hypot(x - MID, y - MID) - BOSS_R), hit = t + far / SHOT_SPEED;
+    const t = this.t, far = Math.max(0, Math.hypot(x - l.x, y - l.y) - BOSS_R), hit = t + far / SHOT_SPEED;
     this.level.orbs.forEach((o, i) => {
       if (Math.hypot(o.x - x, o.y - y) > ORB_R || !this.orbThere(i, t)) return;
       m.picks.push({ orb: i, t });

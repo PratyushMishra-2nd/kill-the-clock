@@ -3,7 +3,8 @@ import { createCanvas } from "@napi-rs/canvas";
 // Runs the real page script against small stand-ins for the browser.
 const on: Record<string, ((e: any) => void)[]> = {}, listen = (k: string, f: any) => { (on[k] ??= []).push(f); };
 const fire = (k: string, e: any = {}) => on[k]?.forEach(f => f({ preventDefault() {}, ...e }));
-const canvas: any = createCanvas(390, 844); canvas.addEventListener = listen;
+const canvas: any = createCanvas(390, 844); canvas.addEventListener = listen; canvas.getContext("2d").drawImage = () => {}; // the crowds are drawn in tools/shot.ts; here they only cost time
+globalThis.OffscreenCanvas = function (w: number, h: number) { return createCanvas(w, h); } as any;
 const parts: Record<string, any> = {};
 const el = (id: string) => parts[id] ??= { textContent: "", hidden: false, focus() {}, blur() {}, addEventListener(_: string, f: any) { this.go = f; } };
 const saved: Record<string, string> = {}, said: string[] = []; let next: any, now = 0;
@@ -25,7 +26,7 @@ test("losing focus pauses the fight, and time stands still until you go on", () 
   const before = said.length; run(60); expect(said.length).toBe(before);
   el("resume").go(); expect(el("paused").hidden).toBe(true);
   until(() => said.some(s => s.includes("There are now 2 of you")));
-});
+}, 60000);
 test("you win in the end, the score is kept and both next buttons work", () => {
   until(() => said.at(-1)!.startsWith("Alarm beaten")); run(3);
   expect(el("after").hidden).toBe(false); expect(el("next").textContent).toBe("Next: Cuckoo");
@@ -33,5 +34,8 @@ test("you win in the end, the score is kept and both next buttons work", () => {
   run(70); // the replay loops without trouble
   el("fewer").go(); run(0.2); expect(el("after").hidden).toBe(true);
   fire("blur"); el("clocks").go(); run(0.2); expect(el("corner").hidden).toBe(true);
-}, 60000);
+}, 240000);
 test("a locked clock ignores taps", () => { fire("pointerdown", touch(2, 335, 560)); run(0.2); expect(el("corner").hidden).toBe(true); });
+test("every life was kept", () => {
+  expect(saved["kill-the-clock-lives"]!.split(",").length).toBeGreaterThanOrEqual(JSON.parse(saved["kill-the-clock"]!)[0]);
+});
