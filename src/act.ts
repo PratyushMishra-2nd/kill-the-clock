@@ -16,6 +16,8 @@ export abstract class Act {
   x: number; y: number; vx = 0; vy = 0;
   /** draw the selves and the bullets of the frozen fight as usual */
   selves = true; bullets = false;
+  /** the moment of the loop to show, if it is not the one that is frozen */
+  get when(): number | undefined { return undefined; }
   constructor(readonly fight: Fight, protected fx: Fx, protected bump: (n: number) => void) { [this.x, this.y] = fight.here; }
   protected go(phase: string) { this.phase = phase; this.clock = 0; }
   /** True once, in the frame in which the clock of this phase passes `t`. */

@@ -4,7 +4,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { INK, LOOKS } from "../boss.ts";
 import { CROWD, GRID, part, type Crown } from "../crown.ts";
 import { floor, hue, orb, stamp, type Scene as Look } from "../draw.ts";
-import { BOSS_R, DROP_TIME, Fight, HAND_R, HZ, LOOP, MID, SHOT_SPEED, SIZE, handAngle, place, type Self, YOU } from "../sim.ts";
+import { BOSS_R, DROP_TIME, Fight, HAND_R, HZ, LOOP, MID, SAVE, SHOT_SPEED, SIZE, handAngle, killer, place, type Self, YOU } from "../sim.ts";
 import { IMPACT, REACH, STOP, dice, type Wall } from "../wall.ts";
 import type { Act } from "../act.ts";
 import { direct, perform, type Direction } from "./acts.ts";
@@ -158,8 +158,8 @@ export class Stage {
     if (act) perform(this, act, look);
     const shown = act && !act.selves ? [f.me] : bite ? [] : title ? f.past.slice(0, 1 + Math.floor(clock / 1.1)) : f.everyone;
     shown.forEach((s, i) => {
-      const me = s === m, color = me ? "#ffffff" : hue(i), k = Math.floor(t * HZ), nudge = me ? look.wall : undefined;
-      if (!(me && still)) this.army.add(s, i, t, act && !me ? act : l, color, me, nudge?.dx, nudge?.dy);
+      const me = s === m, color = me ? "#ffffff" : s.gold ? "#ffd45e" : hue(i), k = Math.floor(t * HZ), nudge = me ? look.wall : undefined;
+      if (!(me && still)) this.army.add(s, i, me ? Math.min(t, f.t) : t, act && !me ? act : l, color, me, nudge?.dx, nudge?.dy);
       if (k < s.x.length && !wall && !act) for (let j = 1; j < 6; j++) { const q = k + (s.back ? j : -j) * 3; if (q >= 0 && q < s.x.length && (s.born ?? 0) <= t) this.trail.add(s.x[q]! - MID, HIGH - 5, s.y[q]! - MID, 11 - j * 1.5, 0, color); }
       if (!act) for (const shot of s.shots) {
         if (shot.t > t) break; if (shot.hit < t || shot.kind === "storm") continue;
@@ -187,6 +187,10 @@ export class Stage {
       l.volleys.filter(v => t < v.t && t > v.t - 0.4).slice(0, 3).forEach((v, i) => { const w = 1 - (v.t - t) / 0.4, r = this.warns[i]!; r.visible = true; r.position.set(v.x - MID, 8, v.y - MID); r.scale.setScalar(1.05 - w * 0.12); r.material.opacity = 0.3 + w * 0.7; });
     }
     for (const d of f.drops(t)) { const left = d.t0 + DROP_TIME - t; if (left < 1.5 && Math.floor(left * 8) % 2) continue; this.drops.add(d.x - MID, 12 + Math.sin(t * 7) * 4, d.y - MID, 1, t * 2, hue(d.from)); this.rockets.add(d.x - MID, 26 + Math.sin(t * 7) * 4, d.y - MID, 8, 0, "#ffffff"); }
+    const doom = mode === "play" ? f.doomed(t) : null; if (doom && doom.t - t < 4) { // where past you is about to die, and the bullet that does it
+      const k = doom.t - t, x = doom.x - MID, z = doom.y - MID; this.danger.add(x, 5, z, SAVE, 0, "#ffd45e"); this.danger.add(x, 6, z, SAVE + k * 70, 0, "#ffffff"); this.halos.add(x, 4, z, 190, 0, "#ffd45e");
+      const b = killer(l, doom.x, doom.y, doom.t); if (b && "r0" in b && b.t0 <= t) { const [bx, by] = place(b, t); this.halos.add(bx - MID, HIGH, by - MID, 120, 0, "#ffffff"); this.rings.add(bx - MID, HIGH, by - MID, 24, 0, "#ffffff"); }
+    }
     const left = Math.ceil((1 - t / LOOP) * PEGS), late = t > LOOP - 5; // the wall of time around the edge falls away
     if (!gone && !this.plan.bare) for (let i = 0; i < left; i++) { const p = (i + 0.5) / PEGS * 4, side = Math.floor(p), u = (p - side) * 770 - 385, [x, z] = [[u, -400], [400, u], [-u, 400], [-400, -u]][side]!; this.pegs.add(x!, 6 + (late && !calm ? beat * 8 : 0), z!, 1, side % 2 ? Math.PI / 2 : 0, late ? "#ffb62e" : "#fff0d0"); }
     this.crowd(wall, dt, calm);

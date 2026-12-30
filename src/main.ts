@@ -12,6 +12,7 @@ import { Mutiny } from "./mutiny.ts";
 import { PIC, portrait } from "./portrait.ts";
 import { Fight, HZ, LEVELS, LOOP, MID, SIZE, YOU, killer, mine, place, type Bullet, type Hand, type OrbKind } from "./sim.ts";
 import { Rubble } from "./rubble.ts";
+import { Futures, Save } from "./save.ts";
 import { set, settings } from "./settings.ts";
 import { STEP, play, sound, toggleSound, voice, volumes, yalp } from "./sound.ts";
 import { DASH, IMPACT, STOP, Wall } from "./wall.ts";
@@ -244,6 +245,10 @@ function update(dt: number) {
       if (landing && fight.t > 0.4) { landing = false; if (stage) { bump(0.7); sound("slam"); fx.ring(fight.level.x, fight.level.y, 380, "#ffffff", 0.6); fx.burst(fight.level.x, fight.level.y, 40, [LOOKS[fight.index]!.line, "#fff"], 520, { life: 0.6, size: 8 }); } }
       if (r === "won" && fight.index === TWINS - 1 && stage) { mode = "act"; clock = 0; owed = 0; act = new Escape(fight, fx, bump, stage); }
       else if (r !== "on") end(r);
+      else if (fight.rescue !== null) { // his bullet is yours now
+        if (stage) { mode = "act"; clock = 0; owed = 0; act = new Save(fight, fx, bump, seen.has("save")); seen.add("save"); }
+        else { const s = fight.past[fight.rescue]!, all = new Futures(fight.level, s.x.at(-1)!, s.y.at(-1)!, fight.tick); while (!all.done) all.step(); fight.extend(all.path); fx.pop(...fight.here, "You saved yourself!"); sound("paradox"); bump(1); }
+      }
       else if (fight.turning) { mode = "turn"; clock = 0; owed = 0; sound("wrench"); voice(3, "scream", 0.9); bump(0.7); }
       else if (fight.brink && scene()) { mode = "act"; clock = 0; owed = 0; }
       else if (fight.brink) { mode = "wall"; clock = 0; owed = 0; chimed = 0; wall = new Wall(fight.level, ...fight.here); voice(fight.index, "scream"); bump(0.8); }
@@ -321,7 +326,7 @@ function paint(now: number, dt: number) {
     return;
   }
   const twist = mode === "twist", m = fight.me;
-  const rough = shake * settings.shake, scene: Scene = { wall: wall ? { dx: wall.x - fight.here[0], dy: wall.y - fight.here[1] } : act ? { dx: act.x - fight.here[0], dy: act.y - fight.here[1] } : undefined, alone: twist, t: twist ? Math.max(0, fight.t - Math.max(0, clock - 1.5) * 5) : Math.min(view, fight.t), hurt, shake: rough, dead: mode === "dead", rewinding: mode === "rewind" || (twist && clock > 1.5), calm, title: mode === "title", gone, fx, killer: killedBy, crack: mode === "finish" && !ending ? Math.min(1, clock / 1.4) : 0 };
+  const rough = shake * settings.shake, scene: Scene = { wall: wall ? { dx: wall.x - fight.here[0], dy: wall.y - fight.here[1] } : act ? { dx: act.x - fight.here[0], dy: act.y - fight.here[1] } : undefined, alone: twist, t: twist ? Math.max(0, fight.t - Math.max(0, clock - 1.5) * 5) : act?.when ?? Math.min(view, fight.t), hurt, shake: rough, dead: mode === "dead", rewinding: mode === "rewind" || (twist && clock > 1.5), calm, title: mode === "title", gone, fx, killer: killedBy, crack: mode === "finish" && !ending ? Math.min(1, clock / 1.4) : 0 };
   if (deep) { deep.render(fight, { look: scene, dt: paused ? 0 : dt, mode, clock, wall, crown, crowned, bite, home: ending, rubble, act, hover: mouse }); fx.words(c, on); } else draw(c, fight, scene);
   if (act) act.say(c, on);
   if (wall) { if (deep) wall.say(c); else wall.draw(c, calm); }
@@ -339,8 +344,9 @@ function paint(now: number, dt: number) {
     if (n === 1) { const [three] = LEVELS[i]!.stars; words(c, i === YOU ? "You aimed this." : i ? LEVELS[i]!.name : "", i ? [] : ["Move to dodge. You shoot by yourself."], i ? 180 : 100, 76); if (i || beaten(0)) { stars(c, 3, MID - 82, 228, 15, 36); c.textAlign = "left"; c.font = '32px "Lilita One", sans-serif'; c.strokeText(`${three} of you`, MID - 10, 239); c.fillStyle = "#ffd98a"; c.fillText(`${three} of you`, MID - 10, 239); } }
     else words(c, fight.promise >= fight.level.hp ? "Just survive!" : `${n} of you now`, n === 2 ? ["White: what past you will hit."] : [], 170, 56);
     const past = fight.past[0], k = Math.min(Math.round(view * HZ), (past?.x.length ?? 1) - 1);
-    if (n === 2 && past) { const [x, y] = on(past.x[k]!, past.y[k]!); c.textAlign = "center"; c.font = '30px "Lilita One", sans-serif'; c.lineWidth = 9; c.strokeText("Past you", x, y - 40); c.fillStyle = hue(0); c.fillText("Past you", x, y - 40); }
+    if (n === 2 && past && !fight.doomed()) { const [x, y] = on(past.x[k]!, past.y[k]!); c.textAlign = "center"; c.font = '30px "Lilita One", sans-serif'; c.lineWidth = 9; c.strokeText("Past you", x, y - 40); c.fillStyle = hue(0); c.fillText("Past you", x, y - 40); }
   }
+  const doom = mode === "play" && !countdown ? fight.doomed() : null; if (doom && doom.t - view < 4) { const [x, y] = on(doom.x, doom.y); c.textAlign = "center"; c.font = '30px "Lilita One", sans-serif'; c.lineWidth = 9; c.strokeText("Save yourself!", x, y - 62); c.fillStyle = "#ffd45e"; c.fillText("Save yourself!", x, y - 62); }
   if (mode === "turn") words(c, "Backwards!", ["It all comes back. Don't touch your past self."], 150, 92);
   if (mode === "dead") words(c, fight.paradox ? "Paradox!" : ended === "died" ? "You died. Good." : "You survived!", [ended === "died" ? "One more of you is coming." : "All 20 seconds join the army."], 170, 60);
   if (mode === "won") {

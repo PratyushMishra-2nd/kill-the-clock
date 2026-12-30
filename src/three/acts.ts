@@ -5,6 +5,7 @@ import { INK } from "../boss.ts";
 import { hue, type Scene as Look } from "../draw.ts";
 import { MID } from "../sim.ts";
 import { BODIES, FEED, Hole, OUT } from "../hole.ts";
+import { GILD, Save } from "../save.ts";
 import { Escape } from "../escape.ts";
 import { ALL, BODY, FIST, GIANT, HAND, Mutiny } from "../mutiny.ts";
 import { dice } from "../wall.ts";
@@ -30,6 +31,10 @@ export function direct(s: Stage, a: Act, look: Look): Direction {
     if (a.phase === "dot") return { from: V(X * 1.1, 250 * w, Z + 460 * w), to: V(X, 90, Z), speed: 2.2, pose, bare };
     return { from: V(X * -0.5, 520 * w, 900 * w), to: V(0, 40, 0), speed: 4, pose, bare };
   }
+  if (a instanceof Save) {
+    if (a.phase === "catch") return { from: V((a.x - MID) * 0.8, 420 * w, (a.y - MID) * 0.8 + 380 * w), to: V((a.x - MID) * 0.9, 10, (a.y - MID) * 0.9), speed: 6 };
+    return { from: V(0, 1050 * w, 1000 * w), to: V(0, 0, 20), speed: 3.5 };
+  }
   if (a instanceof Escape) {
     const { phase, clock } = a; if (phase === "button") return { from: V(0, 420 * w, 700 * w), to: V(0, 20, 60), speed: 3, pose: { hp: 0.01, crack: 0.5, scream: 0.12, hurt: 0.15 } };
     if (phase === "climb") { const k = ease(clock / 0.55); return { speed: 7, pose: { hp: 0.01, crack: 0.5, scream: 0.6, maw: 1, up: k * k * 1500, size: 1 + k * 1.6 }, hideClock: clock > 0.55 }; }
@@ -42,8 +47,22 @@ export function perform(s: Stage, a: Act, look: Look) {
   if (a instanceof Mutiny) mutiny(s, a, look.calm);
   if (a instanceof Escape) escape(s, a);
   if (a instanceof Hole) hole(s, a);
+  if (a instanceof Save) save(s, a);
 }
 
+const ALIVE = new THREE.Color("#5ce1e6"), LATE = new THREE.Color("#ffd45e"), blend = new THREE.Color();
+function save(s: Stage, a: Save) {
+  const f = a.futures, X = f.x - MID, Z = f.y - MID, c = a.clock;
+  if (a.phase === "catch") { s.halos.add(X, HIGH, Z, 330 + Math.sin(c * 30) * 30, 0, "#ffffff"); s.rings.add(X, HIGH, Z, 40 + Math.sin(c * 20) * 4, 0, "#ffd45e"); return; }
+  if (a.phase === "race") {
+    blend.copy(ALIVE).lerp(LATE, ease(f.k / f.steps)); const big = f.left > 800 ? 0.55 : f.left > 80 ? 0.85 : 1.3;
+    for (let i = 0; i < f.first.length; i++) if (f.first[i]) { const x = f.xy[i * 2]! - MID, z = f.xy[i * 2 + 1]! - MID; s.motes.dart(x, HIGH, z, big, 2.4, -f.way[i]!, blend); if (f.left < 300) s.halos.add(x, HIGH - 4, z, 60, 0, "#ffd45e"); }
+    return;
+  }
+  const n = a.path.length, shown = ease(c / GILD * 1.4); // the way through lights up from its end back to him
+  for (let i = Math.floor((n - 1) * (1 - shown)); i < n - 1; i++) { const [x, y] = a.path[i]!, [u, v] = a.path[i + 1]!; s.motes.dart((x + u) / 2 - MID, HIGH, (y + v) / 2 - MID, 0.75, Math.max(1, Math.hypot(u - x, v - y) / 7), -Math.atan2(v - y, u - x), LATE); if (i % 5 === 0) s.halos.add(x - MID, HIGH - 4, y - MID, 70, 0, "#ffb020"); }
+  const [x, y] = a.path[Math.floor((n - 1) * (1 - shown))]!; s.crowdies.add(x - MID, HIGH, y - MID, 1.2, c * 6, "#ffd45e"); s.halos.add(x - MID, HIGH - 6, y - MID, 200, 0, "#ffd45e");
+}
 const FOREST = ["#ff5d73", "#2c7a5f", "#379670", "#5cc08c", "#8fdc8a", "#7a4420", "#a65c2a", "#fff0d0", "#c9793a", "#ffc65c"];
 const colors = new Map<string, THREE.Color>(), paint = (c: string) => { let q = colors.get(c); if (!q) colors.set(c, q = new THREE.Color(c)); return q; };
 function hole(s: Stage, a: Hole) {

@@ -4,6 +4,8 @@ export const BOSS_R = 78, SPEED = 430, SHOT_SPEED = 900, SAFE = 1, ORB_R = 36, N
 /** Everything is drawn at exactly the size that counts: a bullet is `r` wide from its middle, a hand HAND_R, and you ME_R. You are hit when the pictures touch. */
 export const ME_R = 12, HAND_R = 9;
 /** A fallen past self leaves a small rocket for this long. Only the newest few do. */
+/** How near you must be to a dying past self to take its bullet. */
+export const SAVE = 50;
 export const DROP_TIME = 5, DROPS = 3;
 /** Sir Tock turns time round when half his health is gone, for this long. */
 export const TURNER = 3, TURN = 6;
@@ -32,6 +34,8 @@ export interface Self {
   born?: number;
   /** walks its path from the end to the start */
   back?: boolean;
+  /** died once, and was saved by you */
+  gold?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -165,6 +169,8 @@ export class Fight {
   extra = 0;
   /** you walked into yourself */
   paradox = false;
+  /** the past self whose bullet you have just taken, until `extend` gives it a future */
+  rescue: number | null = null;
   private from = 0; private until = 0; private safe = 0; private spare = false;
   constructor(readonly index: number, readonly hard = 1) { this.level = tuned(LEVELS[index]!, hard); this.begin(); }
 
@@ -182,7 +188,7 @@ export class Fight {
     const a = Math.PI / 2 + this.past.length * 2.4;
     this.me = { x: [MID + Math.cos(a) * 310], y: [MID + Math.sin(a) * 310], shots: [], died: false, picks: [], claims: [], shields: [], triple: Infinity };
     this.promise = this.pastDamage(LOOP);
-    this.tick = 0; this.nextShot = 0.3; this.dir = 1; this.paradox = false;
+    this.tick = 0; this.nextShot = 0.3; this.dir = 1; this.paradox = false; this.rescue = null;
   }
 
   private sum(list: Self[], t: number) {
@@ -206,6 +212,21 @@ export class Fight {
       if (t >= t0 && t < t0 + DROP_TIME && !this.everyone.some(o => o.claims.some(c => c.from === i && c.t <= t))) out.push({ from: i, x: s.x.at(-1)!, y: s.y.at(-1)!, t0 });
     }
     return out;
+  }
+
+  /** The next past self to die, while you hold the shield that could save it. */
+  doomed(t = this.t): { from: number; x: number; y: number; t: number } | null {
+    if (this.dir < 0 || !this.me.shields.some(s => t >= s.up && s.broke === Infinity)) return null;
+    const all = this.past.map((s, from) => ({ from, x: s.x.at(-1)!, y: s.y.at(-1)!, t: (s.x.length - 1) / HZ })).filter(d => d.t >= t && this.past[d.from]!.died && !this.past[d.from]!.back); return all.sort((a, b) => a.t - b.t)[0] ?? null;
+  }
+  /** The saved self lives on along `path`, twenty points a second, and shoots until the end of the loop. */
+  extend(path: [number, number][]) {
+    if (this.rescue === null) return; const s = this.past[this.rescue]!, l = this.level, from = s.x.length - 1; let next = Math.max(this.t, (s.shots.filter(q => q.kind === "shot" || q.kind === "triple").at(-1)?.t ?? 0) + 0.2);
+    for (let k = from + 1; k <= TICKS; k++) {
+      const u = Math.min(path.length - 1.001, (k - from) / 3), i = Math.floor(u), a = path[i]!, b = path[i + 1] ?? a, x = a[0] + (b[0] - a[0]) * (u - i), y = a[1] + (b[1] - a[1]) * (u - i), t = k / HZ; s.x.push(x); s.y.push(y);
+      if (t < next) continue; const far = Math.max(0, Math.hypot(x - l.x, y - l.y) - BOSS_R), triple = t >= s.triple; s.shots.push({ t, hit: t + far / SHOT_SPEED, x, y, power: triple ? 3 : 1, kind: triple ? "triple" : "shot" }); next = t + 0.08 + Math.min(1, far / 320) * 0.17;
+    }
+    s.died = false; s.gold = true; this.rescue = null; this.promise = this.pastDamage(LOOP);
   }
 
   /** The clock is about to throw everything it has. Time should stop until `throw`. */
@@ -277,6 +298,8 @@ export class Fight {
       this.nextShot = t + 0.08 + Math.min(1, far / 320) * 0.17; // closer means faster
     }
     if (this.hp() === 0) { this.won = true; return "won"; }
+    const shield = m.shields.find(s => s.broke === Infinity), him = shield ? this.past.findIndex(s => s.died && !s.back && s.x.length - 1 === this.tick && Math.hypot(s.x.at(-1)! - x, s.y.at(-1)! - y) < SAVE) : -1;
+    if (shield && him >= 0) { shield.broke = t; this.rescue = him; }
     if (t > SAFE && !m.shields.some(s => t >= s.broke && t < s.broke + GRACE) && lethal(this.level, x, y, t)) {
       const up = m.shields.find(s => s.broke === Infinity);
       if (up) up.broke = t;
